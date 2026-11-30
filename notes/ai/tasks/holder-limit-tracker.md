@@ -1,25 +1,38 @@
 # Task: Section 12(g) holder counts outside the LET contract (HolderLimitTracker)
 
 - **Status:** Active (implementation and tests; not merged, not deployed)
-- **Updated:** 2026-11-25
+- **Updated:** 2026-11-30 (documentation aligned with the implemented accreditation behavior; no contract changes)
 - **Owner:** Claude Code session for the repository owner
-- **Collaborators / boundaries:** PR #208 (`claude/holder-cap-per-class-7a38a8`, holder cap for each LET contract) is the base. PR #209 (`claude/holder-cap-nonaccredited-plan-label`) is the linked-library version of the same feature; this branch replaces its structure and does not modify that branch.
+- **Collaborators / boundaries:** Implementation originally built on PR #208 (`claude/holder-cap-per-class-7a38a8`, holder cap for each LET contract); PR #220 now targets `develop`. PR #209 (`claude/holder-cap-nonaccredited-plan-label`) is the linked-library version of the same feature; this branch replaces its structure and does not modify that branch.
 - **Objective:** Section 12(g) limits in `HolderCapCondition` (a cap on holders of record, a cap on holders of record who are not accredited, and a plan-security exclusion under Rule 12g5-1(a)(8)), with every new count kept in a separate, opt-in `HolderLimitTracker` contract instead of inside `LedgerEntryToken`.
 - **Out of scope:** Moving the existing look-through total and U.S. count out of LET (they stay; decided 2026-11-25). Primary-issuance caps. Deployment scripts, deployment, upgrade, webapp support.
 - **Canonical plan / sources:** this record; the review of PR #209 in the session of 2026-11-24/25; `src/HolderLimitTracker.sol`; `src/libs/conditions/secondary/HolderCapCondition.sol`.
-- **Repository / branch:** `MetaLex-Tech/cybercorps-contracts`; base `claude/holder-cap-per-class-7a38a8` (fa0269a4); working branch `claude/holder-limit-tracker`.
-- **Verified base / code head:** base fa0269a4; code head recorded in the validation table at commit time.
-- **Worktree locator:** separate worktree `holder-limit-tracker` beside the main checkout.
-- **PR / artifact:** not yet created.
+- **Repository / branch:** `MetaLex-Tech/cybercorps-contracts`; PR base `develop`; working branch `claude/holder-limit-tracker`. Historical implementation base: `claude/holder-cap-per-class-7a38a8` (fa0269a4).
+- **Verified base / code head:** implementation started from fa0269a4; documentation checked against code head `3aaf159a072fe977a8c8c27a4f9fd4599010adbb`. PR #220 targets `develop` at `c110827c9e8c7625fa04e94774d7c76c0a62d2a3`.
+- **Worktree locator:** main `cybercorps-contracts` checkout, on `claude/holder-limit-tracker` for GitHub Desktop edits at the owner's request (2026-11-30). The original sibling `holder-limit-tracker` worktree is retained unchanged.
+- **PR / artifact:** [PR #220](https://github.com/MetaLex-Tech/cybercorps-contracts/pull/220).
 
-## Decisions (owner, 2026-11-25)
+## Implemented behavior
+
+The following preserves the owner's recorded choices of 2026-11-25. The accreditation details below describe the code at the verified head; the earlier questions about keeping these implemented choices are superseded by this clarification, not new requests for approval.
 
 1. Do not use the linked library and forwarder of PR #209. Keep the new counts in a separate contract.
 2. Leave the existing look-through total and U.S. count in LET. They are live in v5 and hold the Hexens fixes.
 3. Each printer opts in by setting its own tracker (`setHolderTracker`), so a printer without one makes no call and pays no gas for the feature.
-4. Carried over from #209 unchanged: a lapsed accreditation credential keeps the booking; a voided one ends it at the next sync; any `K_ACCREDITED` credential counts (any issuer, any scope; open question below); the company mark overrides the registry; the plan label holds only for the legal owner it was set for.
+4. Carried over from #209 unchanged: a valid `K_ACCREDITED` credential in the printer's configured badge registry can establish an accredited booking, without an additional tracker-level issuer or scope filter. Expiration alone preserves an existing booking. At the next holder sync, voiding the relied-upon credential ends that booking unless another valid qualifying credential is available. The company not-accredited mark overrides both credentials and bookings. The plan label holds only for the legal owner it was set for. See the precise accreditation rules below.
 5. Section 12(g) counts registered holders (holders of record) only. Beneficial owners are not counted and there is no look-through: each legal owner with a live lot is one holder, whatever its `K_BO_COUNT`. No flag and no per-entity override (owner, relaying legal review, 2026-11-25, in response to the external review's item 2A). The Investment Company Act cap keeps the LET look-through tally.
 6. The section 12(g) limits get their own total cap (`ClassLimits.totalCap`) beside `nonAccreditedCap`; the plan exclusion applies only to these two and never to the ICA cap (`SpvConfig.cap`). This fixes the external review's item 3 (the exclusion lowered the 3(c)(1) count, whose own exclusion is the narrower Rule 3c-5). `IcaException.NONE` is appended for operating companies (review item 2B).
+
+### Accreditation rules implemented in the tracker
+
+- **Registry, issuer and scope:** `_accreditedCredential` calls the printer's configured badge registry through `getMostRecentValidWith(account, K_ACCREDITED)`. It selects a valid credential without issuer, scope or query-hook filters. The registry's issuance permissions still govern who can create such a credential; the tracker adds no per-company issuer allowlist and does not require a company-specific or global scope. This is the behavior carried over from #209 review finding #5.
+- **Establishing a booking:** a holder with a live lot is booked accredited when a sync finds a valid qualifying credential. Syncs include backfill and lot-change processing as well as explicit refresh calls; a booking is not limited to the time of purchase. An expired credential alone cannot establish a new booking.
+- **Expiration:** if the holder already has an accredited booking in the current book, expiration alone does not remove it. The booking remains while the holder has live lots, the relied-upon credential has not been voided, and no company not-accredited mark applies. This is the recorded expiration policy; it is not an outstanding implementation choice.
+- **Voiding and replacement:** a sync first looks for another valid qualifying credential and, if found, books that credential. If none is found and the credential supporting the existing booking is voided, the accredited booking is cleared. Registry answers that cannot establish a valid credential or a non-voided prior booking are treated conservatively under the malformed-answer rules.
+- **Company override:** `setNotAccreditedMark(printer, account, true)` overrides the registry and immediately resynchronizes the holder's current attached book. Clearing the mark also resynchronizes under the rules above; it does not by itself establish accreditation. Marks persist across tracker generations.
+- **Booking lifetime:** leaving all live lots clears the holder's booking. Re-attaching starts a new empty book, so bookings from the previous generation are not inherited; backfill must establish accreditation again from a valid credential. Expiration retention applies to an existing booking, not to an expired credential after that booking has been cleared.
+
+These rules describe the maintained holder counts and transfer checks. Fiscal-year-end legal validation and the operational refresh responsibility are recorded separately below.
 
 ## Design
 
@@ -61,11 +74,10 @@ Searched: `audits/hexens-metalex-jul-aug26(Final).pdf` (text extracted locally),
 | Hexens MTLX1-16, `voidCert` allows non-existent certificates to be marked as void | Informational, Fixed | `voidCert` still checks existence; `setPlanSecurity` reverts for a lot with no legal owner. |
 | Hexens MTLX1-25, voided certificates can be used in secondary trades | Low, Fixed | Not affected: the tracker only counts; void status still comes from LET. |
 
-## Open questions for the owner
+## Operational limits and remaining validation
 
-- Accreditation from any issuer and any scope (#209 review finding #5): keep, or filter by issuer list or SPV scope.
-- A voided credential reaches the counts only at the next sync of that holder (pull). Keepers or the app must call `syncHolders` after voids.
-- The fiscal-year-end measurement of accredited status, and whether a lapsed credential should keep the booking, for counsel (external review item 1).
+- **Credential refresh:** credential voids do not push an update into the tracker's aggregate counts. Those counts update when the affected holder is synchronized through `syncHolder`, `syncHolders`, lot synchronization or a subsequent lot change touching that holder. The `isAccredited` view checks current credential validity and the relied-upon booking's void status directly; reading it does not update aggregate counts. This PR includes no automatic keeper, refresh schedule or maximum delay. The release procedure must name the component/operator responsible for refreshes and when they run; no such assignment is recorded here.
+- **Fiscal-year-end legal validation:** counsel validation of the evidence and refresh process used for Section 12(g) fiscal-year-end determinations remains outstanding (external review item 1). That validation is separate from the implemented expiration-retention rule above; this record does not treat that rule as an undecided code change or claim that the running count alone completes the legal determination.
 - Primary issuance is not capped by `HolderCapCondition`.
 - External review items not yet addressed: a detach that runs out of gas can leave the old tracker attached and reporting stale counts as ready (item 4; fix by a gas floor before the `onDetach` call or a LET getter); an existing holder whose `K_BO_COUNT` rises passes the ICA check without counting the increase (item 3, from #208 and `develop`); the ICA cap is per class, and scrip and primary issuance are outside it (item 3, document).
 
@@ -84,8 +96,10 @@ Tested tree: the code committed with this record (no code change after the runs)
 
 ## Review and blockers
 
-Independent external-model review required before merge (AGENTS.md); not started. No merge, deployment or upgrade is approved. Deploy scripts are not changed: a release must deploy `HolderLimitTracker` behind a proxy, a new `LedgerEntryTokenStorage` and LET implementation, upgrade `HolderCapCondition`, and call `HolderCapCondition.setHolderTracker`. The condition adds only `classLimits` (P+2) and `holderTracker` (P+3) to #208's layout, so it can follow #208 in a later upgrade without any state to rebuild.
+The owner-designated independent Codex review of Claude's implementation completed on 2026-11-29 at code head `3aaf159a072fe977a8c8c27a4f9fd4599010adbb`, with no confirmed new actionable bugs. Subsequent verification passed all 1,650 local unit tests (including 12 audit regressions), verified CI's 227 passing fork tests and one unrelated SAFO setup skip, exercised 21 signed localhost transaction success/refusal cases, and preserved six live certificates in a pinned Base upgrade fork. The detailed [review and verification record](pr220-review.md) and generated evidence are local-only and uncommitted; include the record when sharing this update. This supersedes the earlier "review not started" status; it does not change the dispositions of the original reports or the remaining validation above.
+
+No merge, live deployment or live upgrade is approved. Deploy scripts are not changed: a release must deploy `HolderLimitTracker` behind a proxy, a new `LedgerEntryTokenStorage` and LET implementation, upgrade `HolderCapCondition`, and call `HolderCapCondition.setHolderTracker`. The condition adds only `classLimits` (P+2) and `holderTracker` (P+3) to #208's layout, so it can follow #208 in a later upgrade without any state to rebuild.
 
 ## Next action and handoff
 
-Branch pushed (authorized by the owner on 2026-11-25). Next: open a PR stacked on #208 (base `claude/holder-cap-per-class-7a38a8`) when the owner asks, run the independent external-model review, and decide the open questions above. PR #209 should be closed or marked superseded by the owner once this approach is accepted.
+Branch pushed (authorized by the owner on 2026-11-25); PR #220 is open against `develop`. The 2026-11-30 documentation correction preserves the implemented issuer/scope and expiration rules and removes the earlier duplicate questions about choosing them. Remaining follow-up is the review/release evidence, fiscal-year-end legal validation and operational refresh assignment described above. PR #209 should be closed or marked superseded by the owner once this approach is accepted.
