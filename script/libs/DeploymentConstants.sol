@@ -89,12 +89,18 @@ library DeploymentConstants {
         address syndicate;
         address killSwitch;
         address timeSettlementPeriod;
+        address holderLimitTracker;
     }
 
     struct UmiaDeployment {
         address parentCoFactory;
         bytes32 segCoTemplateId;
         bytes32 boardConsentTemplateId;
+    }
+
+    struct MetaDAODeployment {
+        address metaDAOFactory;
+        address creditFacilityFactory; // deployed by `CreditFacilityFactoryDeployer`
     }
 
     struct PumpDeployment {
@@ -291,7 +297,9 @@ library DeploymentConstants {
                 spvWhitelist: 0x0f2952dcf0279782e6048D2800ee3BeAd9f59f33,
                 syndicate: 0x089b4Dba2E3EB49f875c0D7F92A06276B204870f,
                 killSwitch: 0x456EDAfB7283dB8FDa2A5b3ecE576d9292512435,
-                timeSettlementPeriod: 0x1E466EcbBC41f6777c4458F8880E62dBf1D08fAd
+                timeSettlementPeriod: 0x1E466EcbBC41f6777c4458F8880E62dBf1D08fAd,
+                // Not deployed yet. Upgrade-v5 deploys it at the same address on each chain (CREATE3).
+                holderLimitTracker: address(0)
             });
             if (chainId == ROBINHOOD) {
                 // Not deployed on this chain yet. Upgrade-v5 deploys it at the same address (CREATE3).
@@ -331,21 +339,39 @@ library DeploymentConstants {
         }
     }
 
+    /// @notice MetaDAO's factory proxies. Both run the same MetaDAOFactory implementation.
+    function metadao(uint256 chainId)
+        internal
+        pure
+        returns (MetaDAODeployment memory deployment)
+    {
+        if (chainId == BASE) {
+            return MetaDAODeployment({
+                metaDAOFactory: 0x734aE2b36f663D0F4233Ce4a02c13b5EB8ec959D,
+                creditFacilityFactory: 0x3e512edEe95594CBdFA5D49B589668c854e0c623
+            });
+        } else if (chainId == BASE_SEPOLIA) {
+            return MetaDAODeployment({
+                metaDAOFactory: 0x734aE2b36f663D0F4233Ce4a02c13b5EB8ec959D,
+                creditFacilityFactory: 0x8113DdAD07d278A671B0C114df4c84597bF3141e
+            });
+        } else {
+            revert UnsupportedChain(chainId);
+        }
+    }
+
     /// @notice The partner factories that may use the registry's legacy escrow call: MetaDAO's and Umia's
     ///         deployed factories. Each one stores its officer's signature in the form that only this call
     ///         accepts.
-    /// @dev MetaDAO has two factories on Base and Base Sepolia: the standard one and the credit-facility one
-    ///      (`CreditFacilityFactoryDeployer`). Both run the same legacy implementation.
     function legacyEscrowFinalizers(uint256 chainId) internal pure returns (address[] memory finalizers) {
-        address metaDAOFactory = 0x734aE2b36f663D0F4233Ce4a02c13b5EB8ec959D;
         if (chainId == BASE) {
             finalizers = new address[](2);
-            finalizers[0] = metaDAOFactory;
-            finalizers[1] = 0x3e512edEe95594CBdFA5D49B589668c854e0c623; // MetaDAO credit facility
+            finalizers[0] = metadao(chainId).metaDAOFactory;
+            finalizers[1] = metadao(chainId).creditFacilityFactory;
         } else if (chainId == BASE_SEPOLIA) {
             finalizers = new address[](3);
-            finalizers[0] = metaDAOFactory;
-            finalizers[1] = 0x8113DdAD07d278A671B0C114df4c84597bF3141e; // MetaDAO credit facility
+            finalizers[0] = metadao(chainId).metaDAOFactory;
+            finalizers[1] = metadao(chainId).creditFacilityFactory;
             finalizers[2] = umia(chainId).parentCoFactory;
         } else if (chainId == ETH || chainId == ETH_SEPOLIA) {
             finalizers = new address[](1);

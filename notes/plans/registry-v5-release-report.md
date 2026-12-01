@@ -1,7 +1,7 @@
 # v5 Registry Release Report
 
 - **Updated:** 2026-12-01
-- **Branch:** `chore/upgrade-registry-misc` (base develop `0765ae71`). The legacy escrow commits are also on PR #223 (`feat/registry-backward-compatibility`).
+- **Branch:** `chore/upgrade-registry-misc` (base develop `0765ae71`). The legacy escrow commits (`f6461e54`, `7e3f08cd`, `fce32c2a`) are also on PR #223 (`feat/registry-backward-compatibility`); the HolderLimitTracker step, `metadao()` and the credit-facility tests are only on this branch.
 - **Scope:** what changed for the CyberAgreementRegistry release, and what `script/upgrade-v5.s.sol` deploys, upgrades and sets when it runs.
 
 ## Summary
@@ -20,9 +20,9 @@
 | The core upgrade allows the factories in `DeploymentConstants.legacyEscrowFinalizers` right after the registry upgrade. | `script/upgrade-core.s.sol`, `DeploymentConstants` | `f6461e54` |
 | MetaDAO's credit-facility factories added to the allowlist (review finding). | `DeploymentConstants` | `7e3f08cd` |
 | Core upgrade fork test expects the allowlist call. | `test/createx/UpgradeCoreScriptForkTest.t.sol` | `fce32c2a` |
-| `HolderLimitTracker` proxy deployed with CREATE3 under the core AUTH; `setHolderTracker` queued on `HolderCapCondition` after its upgrade. | `script/deploy-secondary-conditions.s.sol`, `DeploymentConstants.holderLimitTracker` | not committed |
-| `DeploymentConstants.metadao(chainId)` holds MetaDAO's standard and credit-facility factories, like `umia(chainId)`. `legacyEscrowFinalizers` reads both functions. | `DeploymentConstants` | not committed |
-| Fork tests for the credit-facility factory on Base. | `test/createx/LegacyEscrowPartnerFactoriesForkTest.t.sol` | not committed |
+| `HolderLimitTracker` proxy deployed with CREATE3 under the core AUTH; `setHolderTracker` queued on `HolderCapCondition` after its upgrade. | `script/deploy-secondary-conditions.s.sol`, `DeploymentConstants.holderLimitTracker` | committed on `chore/upgrade-registry-misc` |
+| `DeploymentConstants.metadao(chainId)` holds MetaDAO's standard and credit-facility factories, like `umia(chainId)`. `legacyEscrowFinalizers` reads both functions. | `DeploymentConstants` | committed on `chore/upgrade-registry-misc` |
+| Fork tests for the credit-facility factory on Base. | `test/createx/LegacyEscrowPartnerFactoriesForkTest.t.sol` | committed on `chore/upgrade-registry-misc` |
 
 ## What upgrade-v5 does when it runs
 
