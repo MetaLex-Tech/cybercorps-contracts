@@ -71,7 +71,10 @@
   2026-11-30, detoo; branch `feat/registry-backward-compatibility`). The registry keeps the old
   `signContractWithEscrow(address,bytes32,string[],bytes,bool,string)` for the factories that the
   owner allows with `setLegacyEscrowFinalizer`. `UpgradeCoreScript` allows the factories in
-  `DeploymentConstants.legacyEscrowFinalizers` after the upgrade, in the same Safe batch. The
+  `DeploymentConstants.legacyEscrowFinalizers` after the upgrade, in the same Safe batch: Umia's
+  factory (Ethereum, Sepolia, Base Sepolia) and MetaDAO's standard and credit-facility factories
+  (Base, Base Sepolia). The credit-facility factory on Base stores the officer's signature in the
+  registry's domain too (verified 2026-12-01), so it needs the legacy call as well. The
   allowlist names factories only, so a partner can change officers with no registry change.
   - Accepted risk: the legacy call checks no signature, so it trusts each allowed factory and each
     owner who can upgrade it (mostly partner EOAs) to record only parties who agreed. Hexens

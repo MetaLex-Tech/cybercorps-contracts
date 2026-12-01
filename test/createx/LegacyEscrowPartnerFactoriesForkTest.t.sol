@@ -39,6 +39,31 @@ contract LegacyEscrowPartnerFactoriesForkTest is Test {
         _replayAndExpectTwoSignedAgreements(f);
     }
 
+    /// @dev Every deployed MetaDAO factory on Base runs the legacy code, so the release batch must allow each one.
+    ///      The addresses are listed here, not read from DeploymentConstants, so that a missing entry fails the test.
+    function test_ReleaseAllowsEveryMetaDAOFactoryOnBase() public {
+        _forkBefore(METADAO_FORMATION);
+        _upgradeRegistry();
+        address registry = DeploymentConstants.coreV2(block.chainid).cyberAgreementRegistry;
+        // The standard factory, and the credit-facility one that `CreditFacilityFactoryDeployer` deployed (the
+        // webapp's `metaDAOconstants.ts`).
+        assertTrue(
+            ICyberAgreementRegistry(registry).isLegacyEscrowFinalizer(0x734aE2b36f663D0F4233Ce4a02c13b5EB8ec959D)
+        );
+        assertTrue(
+            ICyberAgreementRegistry(registry).isLegacyEscrowFinalizer(0x3e512edEe95594CBdFA5D49B589668c854e0c623)
+        );
+    }
+
+    function test_ReleaseAllowsUmiaFactoryOnEthereum() public {
+        _forkBefore(UMIA_FORMATION);
+        _upgradeRegistry();
+        address registry = DeploymentConstants.coreV2(block.chainid).cyberAgreementRegistry;
+        assertTrue(
+            ICyberAgreementRegistry(registry).isLegacyEscrowFinalizer(0x5c6D411600774c8fE1Aa805d78F03202d7FCD47F)
+        );
+    }
+
     /// @dev When the owner does not allow the factory, its legacy call reverts. So the allowlist keeps the factory working.
     function test_MetaDAOFormationRevertsWhenNotAllowed() public {
         Fixture memory f = _forkBefore(METADAO_FORMATION);
