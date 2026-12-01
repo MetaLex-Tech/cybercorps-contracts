@@ -331,6 +331,23 @@ library DeploymentConstants {
         }
     }
 
+    /// @notice The partner factories that may use the registry's legacy escrow call: MetaDAO's and Umia's
+    ///         deployed factories.
+    function legacyEscrowFinalizers(uint256 chainId) internal pure returns (address[] memory finalizers) {
+        address metaDAOFactory = 0x734aE2b36f663D0F4233Ce4a02c13b5EB8ec959D;
+        if (chainId == BASE) {
+            finalizers = new address[](1);
+            finalizers[0] = metaDAOFactory;
+        } else if (chainId == BASE_SEPOLIA) {
+            finalizers = new address[](2);
+            finalizers[0] = metaDAOFactory;
+            finalizers[1] = umia(chainId).parentCoFactory;
+        } else if (chainId == ETH || chainId == ETH_SEPOLIA) {
+            finalizers = new address[](1);
+            finalizers[0] = umia(chainId).parentCoFactory;
+        }
+    }
+
     /// @notice Pump stack proxies. The pump stack exists on Base only.
     function pump(uint256 chainId)
         internal

@@ -88,6 +88,10 @@ interface ICyberAgreementRegistry {
 
     event ContractFullySigned(bytes32 indexed contractId, uint256 timestamp);
 
+    event LegacyEscrowFinalizerSet(address indexed finalizer, bool allowed);
+
+    error LegacyEscrowFinalizerNotAllowed();
+
     function createTemplate(
         bytes32 templateId,
         string memory title,
@@ -134,6 +138,21 @@ interface ICyberAgreementRegistry {
         bool fillUnallocated, // to fill a 0 address or not
         string memory secret
     ) external;
+
+    /// @notice Only for the partner factories that the owner allows. It checks no signature.
+    /// New code must call the version with `EscrowAttestation`.
+    function signContractWithEscrow(
+        address escrowSigner,
+        bytes32 contractId,
+        string[] memory partyValues,
+        bytes calldata signature,
+        bool fillUnallocated, // to fill a 0 address or not
+        string memory secret
+    ) external;
+
+    function setLegacyEscrowFinalizer(address finalizer, bool allowed) external;
+
+    function isLegacyEscrowFinalizer(address finalizer) external view returns (bool);
 
     //function voidContractFor(bytes32 contractId, address party, bytes calldata signature) public {
     function voidContractFor(

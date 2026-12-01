@@ -345,6 +345,89 @@ contract CyberAgreementRegistryTest is Test {
         registry.signContractWithEscrow(alice, agreementId, testPartyValues[0], attestation, false, "");
     }
 
+    /// @notice An allowed partner factory records a party with the legacy call, with no signature
+    function test_signContractWithEscrowLegacyAllowedFactory() public {
+        address factory = makeAddr("partnerFactory");
+        bytes32 agreementId = _createEscrowAgreement("test_signContractWithEscrowLegacyAllowedFactory", factory);
+        vm.prank(deployer);
+        registry.setLegacyEscrowFinalizer(factory, true);
+
+        bytes memory storedSignature = hex"1234";
+        vm.expectEmit(true, true, false, true);
+        emit ICyberAgreementRegistry.AgreementSigned(agreementId, alice, block.timestamp);
+        vm.prank(factory);
+        registry.signContractWithEscrow(alice, agreementId, testPartyValues[0], storedSignature, false, "");
+
+        assertTrue(registry.hasSigned(agreementId, alice));
+    }
+
+    /// @notice The allowlist names factories only, so a partner can change its officer with no registry change
+    function test_signContractWithEscrowLegacyAnyOfficerOfAllowedFactory() public {
+        address factory = makeAddr("partnerFactory");
+        bytes32 agreementId =
+            _createEscrowAgreement("test_signContractWithEscrowLegacyAnyOfficerOfAllowedFactory", factory);
+        vm.prank(deployer);
+        registry.setLegacyEscrowFinalizer(factory, true);
+
+        bytes memory storedSignature;
+        vm.prank(factory);
+        registry.signContractWithEscrow(bob, agreementId, testPartyValues[1], storedSignature, false, "");
+
+        assertTrue(registry.hasSigned(agreementId, bob));
+    }
+
+    /// @notice A finalizer that the owner did not allow cannot use the legacy call
+    function test_RevertIf_signContractWithEscrowLegacyUnknownFinalizer() public {
+        address bobFinalizer = makeAddr("bobFinalizer");
+        bytes32 agreementId =
+            _createEscrowAgreement("test_RevertIf_signContractWithEscrowLegacyUnknownFinalizer", bobFinalizer);
+
+        bytes memory storedSignature;
+        vm.expectRevert(ICyberAgreementRegistry.LegacyEscrowFinalizerNotAllowed.selector);
+        vm.prank(bobFinalizer);
+        registry.signContractWithEscrow(alice, agreementId, testPartyValues[0], storedSignature, false, "");
+
+        assertFalse(registry.hasSigned(agreementId, alice));
+    }
+
+    /// @notice When the owner stops a factory, its legacy call stops
+    function test_RevertIf_signContractWithEscrowLegacyFactoryStopped() public {
+        address factory = makeAddr("partnerFactory");
+        bytes32 agreementId = _createEscrowAgreement("test_RevertIf_signContractWithEscrowLegacyFactoryStopped", factory);
+        vm.startPrank(deployer);
+        registry.setLegacyEscrowFinalizer(factory, true);
+        registry.setLegacyEscrowFinalizer(factory, false);
+        vm.stopPrank();
+        assertFalse(registry.isLegacyEscrowFinalizer(factory));
+
+        bytes memory storedSignature;
+        vm.expectRevert(ICyberAgreementRegistry.LegacyEscrowFinalizerNotAllowed.selector);
+        vm.prank(factory);
+        registry.signContractWithEscrow(alice, agreementId, testPartyValues[0], storedSignature, false, "");
+    }
+
+    /// @notice The legacy call still requires the agreement's own finalizer
+    function test_RevertIf_signContractWithEscrowLegacyNotTheFinalizer() public {
+        address factory = makeAddr("partnerFactory");
+        bytes32 agreementId =
+            _createEscrowAgreement("test_RevertIf_signContractWithEscrowLegacyNotTheFinalizer", makeAddr("other"));
+        vm.prank(deployer);
+        registry.setLegacyEscrowFinalizer(factory, true);
+
+        bytes memory storedSignature;
+        vm.expectRevert(CyberAgreementRegistry.NotFinalizer.selector);
+        vm.prank(factory);
+        registry.signContractWithEscrow(alice, agreementId, testPartyValues[0], storedSignature, false, "");
+    }
+
+    /// @notice Only the owner allows a factory
+    function test_RevertIf_setLegacyEscrowFinalizerNotOwner() public {
+        vm.expectRevert();
+        vm.prank(bob);
+        registry.setLegacyEscrowFinalizer(bob, true);
+        assertFalse(registry.isLegacyEscrowFinalizer(bob));
+    }
+
     function _createEscrowAgreement(string memory saltLabel, address finalizer) internal returns (bytes32) {
         vm.prank(finalizer);
         return registry.createContract(

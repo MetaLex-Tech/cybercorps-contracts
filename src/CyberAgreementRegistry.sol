@@ -77,6 +77,9 @@ contract CyberAgreementRegistry is Initializable, UUPSUpgradeable, BorgAuthACL,
     // signature covers the evidence too.
     bytes32 public constant SIGNATUREWITHEVIDENCEDATA_TYPEHASH = CyberAgreementBound.SIGNATUREWITHEVIDENCEDATA_TYPEHASH;
 
+    bytes32 private constant LEGACY_ESCROW_FINALIZERS_POSITION =
+        keccak256("metalex.agreements.legacy-escrow-finalizers.storage.v1");
+
 
     struct AgreementData {
         bytes32 templateId; // ID of the template this contract uses
@@ -633,7 +636,44 @@ contract CyberAgreementRegistry is Initializable, UUPSUpgradeable, BorgAuthACL,
                 attestation.signature
             )
         ) revert SignatureVerificationFailed();
+        _recordEscrowSignature(escrowSigner, contractId, partyValues, fillUnallocated, secret);
+    }
 
+    /// @notice The signing call that MetaDAO's and Umia's deployed factories make. It checks no signature.
+    /// @dev Their factories stored the officer's signature before the registry checked escrow signatures,
+    /// in a form that the attestation check cannot verify. So only the factories that the owner allows can
+    /// use this call. It trusts each allowed factory, and so each owner who can upgrade it, to record only
+    /// parties who agreed. The partners can change their officers without a change here.
+    /// TODO: remove when these factories call the version with `EscrowAttestation`.
+    function signContractWithEscrow(
+        address escrowSigner,
+        bytes32 contractId,
+        string[] memory partyValues,
+        bytes calldata,
+        bool fillUnallocated, // to fill a 0 address or not
+        string memory secret
+    ) onlyDefinedFinalizer(contractId) external {
+        if (!_legacyEscrowFinalizers()[msg.sender]) revert LegacyEscrowFinalizerNotAllowed();
+        _recordEscrowSignature(escrowSigner, contractId, partyValues, fillUnallocated, secret);
+    }
+
+    /// @notice Allows or stops the legacy escrow call for one partner factory.
+    function setLegacyEscrowFinalizer(address finalizer, bool allowed) external onlyOwner {
+        _legacyEscrowFinalizers()[finalizer] = allowed;
+        emit LegacyEscrowFinalizerSet(finalizer, allowed);
+    }
+
+    function isLegacyEscrowFinalizer(address finalizer) external view returns (bool) {
+        return _legacyEscrowFinalizers()[finalizer];
+    }
+
+    function _recordEscrowSignature(
+        address escrowSigner,
+        bytes32 contractId,
+        string[] memory partyValues,
+        bool fillUnallocated,
+        string memory secret
+    ) private {
         AgreementData storage agreementData = agreements[contractId];
         Template memory template = templates[agreementData.templateId];
         if (agreementData.parties.length == 0) revert ContractDoesNotExist();
@@ -683,6 +723,14 @@ contract CyberAgreementRegistry is Initializable, UUPSUpgradeable, BorgAuthACL,
 
         if (totalSignatures == agreementData.parties.length) {
             emit ContractFullySigned(contractId, timestamp);
+        }
+    }
+
+    /// @dev Finalizer => allowed. At its own slot, so the layout of the state variables above does not change.
+    function _legacyEscrowFinalizers() private pure returns (mapping(address => bool) storage allowed) {
+        bytes32 position = LEGACY_ESCROW_FINALIZERS_POSITION;
+        assembly {
+            allowed.slot := position
         }
     }
 

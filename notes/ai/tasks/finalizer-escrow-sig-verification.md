@@ -1,7 +1,7 @@
 # Task: Registry checks the party's signature on escrow signing
 
 - **Status:** Active (issue #218 fix `DealManager.signDeal` in 6745777e; version bump committed after it; not reviewed)
-- **Updated:** 2026-11-27
+- **Updated:** 2026-11-30
 - **Owner:** Claude Code session, for the owner
 - **Collaborators / boundaries:** Registry, RoundManager, DealManager secondary trade,
   ParentCoFactory and MetaDAOFactory. No deployment, upgrade, webapp change or audit was started.
@@ -29,9 +29,9 @@
   `submitEOI` and at `allocate`. The owner can change `endTime` after the officer signs, so the
   first `setRoundEndTime` or `closeRoundNow` keeps the signed value in the appended
   `signedEndTime` mapping.
-- **ParentCoFactory:** passes the officer's existing `EscrowAuthorization(name, contact)` signature.
-- **MetaDAOFactory:** today it stores `metaDAOSignatureHash` and verifies nothing. It now uses the
-  ParentCo type in its own `"MetaDAOFactory"` domain and adds `escrowAuthorizationHash`.
+- **ParentCoFactory and MetaDAOFactory:** unchanged. They keep the deployed code and call the
+  legacy `signContractWithEscrow`, which the registry keeps for allowed factories (see Upgrade effects).
+  Commit 1f4fff96 had moved both to the attested call; that change is reverted.
 - **Registry, finalizer-only signing (2026-11-24):** when an agreement has a finalizer,
   `signContractFor` (and so `signContract`) accepts only `msg.sender == finalizer`. The signer can no
   longer submit directly. Commit 24386429 (Oct 2025, audit item 3.3) added the signer exception for
@@ -60,14 +60,34 @@
   `testDelegateSigningDeal` passes the delegate signature only to `signAndFinalizeDeal`, as the webapp
   does; `testDelegateSigningWithExpiry` submits through `signAndFinalizeDeal` and still expects
   `SignatureVerificationFailed`.
-- MetaDAOFactory: not tested. Its test file was emptied in beccbb7c.
+- MetaDAOFactory: no unit test (its test file was emptied in beccbb7c). The fork replay above covers its deployed code.
 - Fork tests: pass. Owner chose to upgrade the caller in each test that ran a deployed caller (2026-11-23).
 
 ## Upgrade effects
 
-- Each deployed RoundManager, DealManager, ParentCoFactory and MetaDAOFactory must upgrade before
-  its next escrow sign after the registry upgrade. Until then that call reverts.
-- MetaDAO owner must set a new `metaDAOSignatureHash`: the officer's `EscrowAuthorization` signature.
+- Each deployed RoundManager and DealManager must upgrade before its next escrow sign after the
+  registry upgrade. Until then that call reverts.
+- MetaDAO's and Umia's deployed factories need no upgrade and no new signature (owner decision
+  2026-11-30, detoo; branch `feat/registry-backward-compatibility`). The registry keeps the old
+  `signContractWithEscrow(address,bytes32,string[],bytes,bool,string)` for the factories that the
+  owner allows with `setLegacyEscrowFinalizer`. `UpgradeCoreScript` allows the factories in
+  `DeploymentConstants.legacyEscrowFinalizers` after the upgrade, in the same Safe batch. The
+  allowlist names factories only, so a partner can change officers with no registry change.
+  - Accepted risk: the legacy call checks no signature, so it trusts each allowed factory and each
+    owner who can upgrade it (mostly partner EOAs) to record only parties who agreed. Hexens
+    MTLX1-24 (Low, Acknowledged) is this missing check; it stays for these factories only. Every
+    other finalizer keeps the attested call.
+  - Evidence: `test/createx/LegacyEscrowPartnerFactoriesForkTest.t.sol` replays a real MetaDAO
+    formation (Base) and a real Umia formation (Ethereum) from `test/res` on the upgraded registry
+    with the factories untouched: both pass; both revert when the factory is not allowed.
+  - The factories' source is the deployed code (the source before 1f4fff96). It compiles to the live
+    implementations (Base MetaDAO `0xD7F0…adbb`, Ethereum ParentCo `0x6111…78cB`) except their own
+    address and the metadata hash of the BorgAuth creation code that they embed. No new deployment of
+    either factory is planned (owner, 2026-11-30). A test that deploys a new ParentCoFactory allows it
+    with `setLegacyEscrowFinalizer`.
+  - On Base Sepolia, MetaDAO's factory points to the old RoundManagerFactory and
+    IssuanceManagerFactory, which the upgrade does not change. New MetaDAO companies there get the old
+    RoundManager (testnet only).
 - Live secondary offers posted before the upgrade have no valid offeror signature. They cannot be
   accepted; the offeror must cancel and post again. The webapp must ask for the new signature.
 - A round whose end time changed before the RoundManager upgrade has no `signedEndTime`. Its
