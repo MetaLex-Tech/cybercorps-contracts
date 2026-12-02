@@ -16,6 +16,7 @@ import {BorgAuth} from "../src/libs/auth.sol";
 import {CFIUSCondition} from "../src/libs/conditions/secondary/CFIUSCondition.sol";
 import {EligibilityCondition} from "../src/libs/conditions/secondary/EligibilityCondition.sol";
 import {GPLPApprovalCondition} from "../src/libs/conditions/secondary/GPLPApprovalCondition.sol";
+import {HolderLimitTracker} from "../src/HolderLimitTracker.sol";
 import {HolderCapCondition} from "../src/libs/conditions/secondary/HolderCapCondition.sol";
 import {HoldingPeriodCondition} from "../src/libs/conditions/secondary/HoldingPeriodCondition.sol";
 import {KillSwitchCondition} from "../src/libs/conditions/secondary/KillSwitchCondition.sol";
@@ -101,6 +102,7 @@ contract DeploySecondaryConditionsScript is DeploymentScript {
             badge: _badge(core, chainId, proxySaltStr)
         });
         _deployThresholdConditions(ctx, existing);
+        _deployHolderLimitTracker(ctx, existing);
         _deployBadgeKindConditions(ctx, existing);
         _deployClosingConditions(ctx, existing);
 
@@ -200,6 +202,33 @@ contract DeploySecondaryConditionsScript is DeploymentScript {
             existing.gpLpApproval,
             type(GPLPApprovalCondition).creationCode,
             abi.encodeCall(GPLPApprovalCondition.initialize, (ctx.auth))
+        );
+    }
+
+    /// @dev HolderCapCondition reads its section 12(g) holder counts from the tracker that it names.
+    ///      `setHolderTracker` comes with the HolderCapCondition upgrade above. When the Safe must sign
+    ///      that upgrade, the live condition has no `holderTracker` getter yet, so the step always sets
+    ///      the tracker, after the upgrade in the same batch.
+    function _deployHolderLimitTracker(
+        Context memory ctx,
+        DeploymentConstants.SecondaryConditionDeployment memory existing
+    ) internal {
+        (address tracker,) = upgradeOrDeployProxyIfDiffImpl(
+            ctx.auth,
+            ctx.proxySaltStr,
+            "HolderLimitTracker",
+            existing.holderLimitTracker,
+            type(HolderLimitTracker).creationCode,
+            abi.encodeCall(HolderLimitTracker.initialize, (ctx.auth))
+        );
+        setParamIfDifferent(
+            ctx.auth,
+            resolveExisting(ctx.proxySaltStr, "HolderCapCondition", existing.holderCap),
+            HolderCapCondition.holderTracker.selector,
+            bytes4(0),
+            HolderCapCondition.setHolderTracker.selector,
+            abi.encode(tracker),
+            "HolderLimitTracker on HolderCapCondition"
         );
     }
 
