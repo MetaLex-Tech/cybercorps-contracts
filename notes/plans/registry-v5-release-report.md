@@ -1,8 +1,22 @@
 # v5 Registry Release Report
 
-- **Updated:** 2026-12-01
+- **Updated:** 2026-12-01 (testnets deployed)
 - **Branch:** `chore/upgrade-registry-misc` (base develop `0765ae71`). The legacy escrow commits (`f6461e54`, `7e3f08cd`, `fce32c2a`) are also on PR #223 (`feat/registry-backward-compatibility`); the HolderLimitTracker step, `metadao()` and the credit-facility tests are only on this branch.
 - **Scope:** what changed for the CyberAgreementRegistry release, and what `script/upgrade-v5.s.sol` deploys, upgrades and sets when it runs.
+
+## Deployment status
+
+| Chain | State | Registry implementation | HolderLimitTracker |
+| --- | --- | --- | --- |
+| Eth Sepolia | deployed 2026-12-01 (30/30 txs) | `0x8aC11518a163858f10D7BA0288e6a743AbE1763C` | `0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68` |
+| Base Sepolia | deployed 2026-12-01 (32/32 txs) | `0x1C3330141CbbAec5e7801F84E88423476d3cDdD6` | `0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68` |
+| Ethereum, Base, Arbitrum, Robinhood | not deployed | — | — |
+
+Both testnets ran from develop `2241930a` with the testnet deployer `0x5ff4e90Efa2B88cf3cA92D63d244a78a88219Abf`.
+The values read back on chain match the plan: the registry implementation, each allowed factory, the tracker on
+HolderCapCondition (core AUTH), and RoundManager 5.2 and DealManager 5.1 as the factory references. Full addresses
+are in `script/res/deployment-addresses.md`. The webapp has no review for these registry implementations yet, so
+signing on the preview app stops until it does.
 
 ## Summary
 
@@ -39,7 +53,7 @@ On a testnet the deployer holds the roles and sends every call. On a mainnet the
 | DeployBuildersScript | CertificateImageBuilder | new + switch | new image builder set on the URI builder |
 | DeployExtensionsV3Script | ShareExtensionV3 | upgrade | proxy `0xa21C434379CC44bfeD6e3c1342e49951804ec30f` |
 | DeploySecondaryConditionsScript | HolderCapCondition | upgrade | proxy `0xA8422D5fFE6b697152aEE19d13910302dE1E0576`; adds `setHolderTracker` |
-| | HolderLimitTracker | new proxy | CREATE3, owned by the core AUTH; address from the deployer and the salt, the same on each chain |
+| | HolderLimitTracker | new proxy | CREATE3, owned by the core AUTH; the address depends on the deployer key (testnet key: `0xA490…dD68`, production key: `0x440d…5D9A`) |
 | | HolderCapCondition tracker | set | `setHolderTracker(tracker)` after the condition upgrade |
 
 ### Dry-runs (no broadcast, dev deployer key)
@@ -76,9 +90,9 @@ The dev key holds no role on mainnet, so the mainnet runs queue every owner call
 
 ## Order on each mainnet
 
-1. Run `upgrade-v5` with the production deployer. It deploys the new code and the HolderLimitTracker proxy, and writes the Safe batch JSON.
+1. Run `upgrade-v5` with the production deployer. It deploys the new code and the HolderLimitTracker proxy, and writes the Safe batch JSON. On a chain whose blocks show Glamsterdam fields (`blockAccessListHash`), Forge sets contract-creation gas limits 5–7x too low: add `--slow --gas-estimate-multiplier 900`, as on Eth Sepolia.
 2. The MetaLeX Safe signs the batch.
-3. Record the HolderLimitTracker address in `DeploymentConstants.holderLimitTracker`.
+3. Record the HolderLimitTracker address in `DeploymentConstants.holderLimitTracker` for the production chains (the testnets already have theirs).
 4. Each company runs its own upgrade batch. The webapp's upgrade page holds the manager upgrades until the registry is upgraded.
 5. The webapp adds the reviewed-runtime entry for the new registry build.
 

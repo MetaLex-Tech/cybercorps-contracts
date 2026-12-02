@@ -178,3 +178,45 @@ K_INVESTOR_JURISDICTION (65539). The two kill-switch admin keys are staging valu
   GPLPApprovalCondition: 0x4d1cFa1Cf02994C94c1Bb525fd2e83fbAdA05658
   LexChexBadgeKindCondition: 0xCFBE52a7df301EDD3b26518Ffd53Da6cb44c8BFb (all six parameterizations)
   LeXcheXBadge: 0xf2Fed468afA26a9C11Ba8ce5995543eB9E3B308b
+
+## Registry upgrade, legacy escrow allowlist and HolderLimitTracker (Eth Sepolia and Base Sepolia, 2026-12-01)
+
+`script/upgrade-v5.s.sol` at develop `2241930a` (PR #223 and PR #228). Deployer
+0x5ff4e90Efa2B88cf3cA92D63d244a78a88219Abf, which holds the owner roles on these chains, so it sent every call and
+the Safe signed nothing. All 99 recorded CREATE2 contracts already existed.
+
+Eth Sepolia runs Glamsterdam, and Forge 1.8.5 sets contract-creation gas limits 5–7x too low there. The run used
+`--broadcast --slow --gas-estimate-multiplier 900` (30 of 30 transactions succeeded; the largest used 38.2M gas).
+Base Sepolia used `--broadcast --slow` (32 of 32 transactions succeeded).
+
+### Eth Sepolia (11155111)
+
+  RoundManager: 0xEE408AF3317a29E4D9e2826416e822aA897863FA (RoundManagerFactory reference, version 5.2)
+  IssuanceManager: 0xb1BBf1Ce2c4b72973D538b3c90391862E3440054 (IssuanceManagerFactory reference)
+  LedgerEntryToken: 0x99a4a023f1a1cB56c942c2161f4dAb17358943b7 (IssuanceManagerFactory printer reference)
+  DealManager: 0x53f2315E1b91D7EC797FF0f1f22613932BAD688B (DealManagerFactory reference, version 5.1)
+  CyberAgreementRegistry: 0xa9E808B8eCBB60Bb19abF026B5b863215BC4c134 -> 0x8aC11518a163858f10D7BA0288e6a743AbE1763C
+  Legacy escrow finalizer allowed: 0x0c6Fc81BEd7f91f7a3b3594CCc66484893634Bf9 (Umia ParentCoFactory)
+  CertificateImageBuilder: 0x4B94d7adEE8b3ECd27E864A58213076DC3e50ee2 (set on the URI builder)
+  ShareExtensionV3: 0xa21C434379CC44bfeD6e3c1342e49951804ec30f -> 0xCC1C90f986567FD52940C3697710deF427de644B
+  HolderCapCondition: 0xA8422D5fFE6b697152aEE19d13910302dE1E0576 -> 0x7bc6Cfb7a618b818DfF04e5b8e0D8BF026f02300
+  HolderLimitTracker (proxy, CREATE3, core AUTH): 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+  HolderLimitTracker implementation: 0xb50d4bf73e5603E7f63c5858c8ef1465d655B71c
+  HolderCapCondition tracker set to: 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+
+### Base Sepolia (84532)
+
+  RoundManager: 0x3fa07B82e8B1df002B3f18247304618C0BA09663 (RoundManagerFactory reference, version 5.2)
+  IssuanceManager: 0xEF228105FDA6De678c533FDce576E59B68844431 (IssuanceManagerFactory reference)
+  LedgerEntryToken: 0xaF96eCF60Daf292ce63c4C9CC6990566aC59485c (IssuanceManagerFactory printer reference)
+  DealManager: 0x9fb50C7AB1529A60f3896d3259293a2Bc67e0E68 (DealManagerFactory reference, version 5.1)
+  CyberAgreementRegistry: 0xa9E808B8eCBB60Bb19abF026B5b863215BC4c134 -> 0x1C3330141CbbAec5e7801F84E88423476d3cDdD6
+  Legacy escrow finalizers allowed: 0x734aE2b36f663D0F4233Ce4a02c13b5EB8ec959D (MetaDAO),
+    0x8113DdAD07d278A671B0C114df4c84597bF3141e (MetaDAO credit facility),
+    0xC1304898FAfF45cA2B07C0f4E10B77843eD5a47B (Umia ParentCoFactory)
+  CertificateImageBuilder: 0x3e83f0c18A3176E172446E28c89F778d0AC4dBAE (set on the URI builder)
+  ShareExtensionV3: 0xa21C434379CC44bfeD6e3c1342e49951804ec30f -> 0x227e0006D1316A594FB264302f138d9fd0f5dA64
+  HolderCapCondition: 0xA8422D5fFE6b697152aEE19d13910302dE1E0576 -> 0x345beA2533fA580CD6eD714AC350d553e1e478eB
+  HolderLimitTracker (proxy, CREATE3, core AUTH): 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+  HolderLimitTracker implementation: 0x6b3189c4A6004488FDe360DD3C56090930240B07
+  HolderCapCondition tracker set to: 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68

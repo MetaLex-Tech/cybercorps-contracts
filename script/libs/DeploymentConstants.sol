@@ -298,12 +298,17 @@ library DeploymentConstants {
                 syndicate: 0x089b4Dba2E3EB49f875c0D7F92A06276B204870f,
                 killSwitch: 0x456EDAfB7283dB8FDa2A5b3ecE576d9292512435,
                 timeSettlementPeriod: 0x1E466EcbBC41f6777c4458F8880E62dBf1D08fAd,
-                // Not deployed yet. Upgrade-v5 deploys it at the same address on each chain (CREATE3).
+                // Not deployed yet on the production chains. Upgrade-v5 deploys it with CREATE3, so its address
+                // depends on the deployer key that runs the script.
                 holderLimitTracker: address(0)
             });
             if (chainId == ROBINHOOD) {
                 // Not deployed on this chain yet. Upgrade-v5 deploys it at the same address (CREATE3).
                 deployment.killSwitch = address(0);
+            }
+            if (chainId == ETH_SEPOLIA || chainId == BASE_SEPOLIA) {
+                // Deployed 2026-12-01 by the testnet deployer 0x5ff4e90Efa2B88cf3cA92D63d244a78a88219Abf.
+                deployment.holderLimitTracker = 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68;
             }
             return deployment;
         } else {
