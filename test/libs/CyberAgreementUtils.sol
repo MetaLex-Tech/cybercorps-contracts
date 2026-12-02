@@ -43,6 +43,7 @@ pragma solidity 0.8.28;
 
 import {Vm} from "forge-std/Test.sol";
 import {CyberAgreementRegistry} from "../../src/CyberAgreementRegistry.sol";
+import {DeploymentConstants} from "../../script/libs/DeploymentConstants.sol";
 
 interface IRegistryUUPS {
     function upgradeToAndCall(address newImplementation, bytes calldata data) external payable;
@@ -54,10 +55,16 @@ library CyberAgreementUtils {
     /// secretHash/finalizer binding. Without this the helpers here derive a different id than the
     /// on-chain code and every signature fails to verify. Upgrading makes the fork exercise the
     /// implementation under test rather than pinning tests to the old preimage.
+    /// @dev Like the release: the upgrade, then the partner factories that may use the legacy escrow call.
     function upgradeRegistry(Vm vm, address registry, address owner) internal {
         address newImpl = address(new CyberAgreementRegistry());
         vm.prank(owner);
         IRegistryUUPS(registry).upgradeToAndCall(newImpl, "");
+        address[] memory finalizers = DeploymentConstants.legacyEscrowFinalizers(block.chainid);
+        for (uint256 i = 0; i < finalizers.length; i++) {
+            vm.prank(owner);
+            CyberAgreementRegistry(registry).setLegacyEscrowFinalizer(finalizers[i], true);
+        }
     }
 
     /// @dev Signs for the key owner. Use the overload below when a delegate signs for another party.

@@ -331,6 +331,28 @@ library DeploymentConstants {
         }
     }
 
+    /// @notice The partner factories that may use the registry's legacy escrow call: MetaDAO's and Umia's
+    ///         deployed factories. Each one stores its officer's signature in the form that only this call
+    ///         accepts.
+    /// @dev MetaDAO has two factories on Base and Base Sepolia: the standard one and the credit-facility one
+    ///      (`CreditFacilityFactoryDeployer`). Both run the same legacy implementation.
+    function legacyEscrowFinalizers(uint256 chainId) internal pure returns (address[] memory finalizers) {
+        address metaDAOFactory = 0x734aE2b36f663D0F4233Ce4a02c13b5EB8ec959D;
+        if (chainId == BASE) {
+            finalizers = new address[](2);
+            finalizers[0] = metaDAOFactory;
+            finalizers[1] = 0x3e512edEe95594CBdFA5D49B589668c854e0c623; // MetaDAO credit facility
+        } else if (chainId == BASE_SEPOLIA) {
+            finalizers = new address[](3);
+            finalizers[0] = metaDAOFactory;
+            finalizers[1] = 0x8113DdAD07d278A671B0C114df4c84597bF3141e; // MetaDAO credit facility
+            finalizers[2] = umia(chainId).parentCoFactory;
+        } else if (chainId == ETH || chainId == ETH_SEPOLIA) {
+            finalizers = new address[](1);
+            finalizers[0] = umia(chainId).parentCoFactory;
+        }
+    }
+
     /// @notice Pump stack proxies. The pump stack exists on Base only.
     function pump(uint256 chainId)
         internal

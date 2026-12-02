@@ -101,6 +101,9 @@ contract DeployParentCoFactoryForkTest is Test {
             (bool success,) = safeTxs[i].to.call{value: safeTxs[i].value}(safeTxs[i].data);
             vm.assertTrue(success);
         }
+        // The factory signs with the registry's legacy escrow call, which works only for an allowed factory
+        vm.prank(coreDeployment.metalexSafe);
+        registry.setLegacyEscrowFinalizer(address(parentCoFactory), true);
 
         // Set escrow sig: parentCoOfficer1 signs the factory-specific EIP-712 authorization
         bytes memory escrowSig = _createParentCoSignatureHash(
