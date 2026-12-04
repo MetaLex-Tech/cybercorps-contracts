@@ -44,7 +44,6 @@ pragma solidity ^0.8.28;
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "./libs/auth.sol";
-import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import "./libs/JsonLib.sol";
 import "./interfaces/ICyberAgreementRegistry.sol";
 import {ISignerConditions, SignerCondition} from "./interfaces/ISignerConditions.sol";
@@ -54,7 +53,6 @@ import {EIP712Lib} from "./libs/EIP712Lib.sol";
 contract CyberAgreementRegistry is Initializable, UUPSUpgradeable, BorgAuthACL,
     ICyberAgreementRegistry, ISignerConditions
 {
-    using ECDSA for bytes32;
     // Domain information
     string public constant name = "CyberAgreementRegistry";
     string public version;
@@ -1035,25 +1033,7 @@ contract CyberAgreementRegistry is Initializable, UUPSUpgradeable, BorgAuthACL,
         SignatureData memory data,
         bytes memory signature
     ) internal view returns (bool) {
-        // Hash the data (AgreementData) according to EIP-712
-        bytes32 digest = _hashTypedDataV4(data);
-
-        // Recover the signer address
-        address recoveredSigner = digest.recover(signature);
-        
-        // Check direct signature
-        if (recoveredSigner == signer) {
-            return true;
-        }
-        
-        // Check delegation signature
-        Delegation storage delegation = delegations[signer];
-        if (delegation.delegate == recoveredSigner && 
-            (delegation.expiry == 0 || delegation.expiry > block.timestamp)) {
-            return true;
-        }
-        
-        return false;
+        return CyberAgreementBound.signedBySignerOrDelegate(delegations, signer, _hashTypedDataV4(data), signature);
     }
 
     // Helper function to hash the typed data (SignatureData) according to EIP-712
@@ -1113,25 +1093,7 @@ contract CyberAgreementRegistry is Initializable, UUPSUpgradeable, BorgAuthACL,
         VoidSignatureData memory data,
         bytes memory signature
     ) internal view returns (bool) {
-        // Hash the data (VoidSignatureData) according to EIP-712
-        bytes32 digest = _hashVoidTypedDataV4(data);
-
-        // Recover the signer address
-        address recoveredSigner = digest.recover(signature);
-        
-        // Check direct signature
-        if (recoveredSigner == signer) {
-            return true;
-        }
-        
-        // Check delegation signature
-        Delegation storage delegation = delegations[signer];
-        if (delegation.delegate == recoveredSigner && 
-            (delegation.expiry == 0 || delegation.expiry > block.timestamp)) {
-            return true;
-        }
-        
-        return false;
+        return CyberAgreementBound.signedBySignerOrDelegate(delegations, signer, _hashVoidTypedDataV4(data), signature);
     }
 
     // Helper function to hash the typed data (VoidSignatureData) according to EIP-712
@@ -1167,6 +1129,20 @@ library CyberAgreementBound {
     bytes32 internal constant SIGNATUREWITHEVIDENCEDATA_TYPEHASH = keccak256(
         "SignatureWithEvidenceData(bytes32 contractId,address signer,string legalContractUri,string[] globalFields,string[] partyFields,string[] globalValues,string[] partyValues,bytes[] evidence)"
     );
+
+    /// @notice True if `signer`, or the delegate that `signer` set and that has not expired, signed `digest`.
+    function signedBySignerOrDelegate(
+        mapping(address => CyberAgreementRegistry.Delegation) storage delegations,
+        address signer,
+        bytes32 digest,
+        bytes memory signature
+    ) internal view returns (bool) {
+        if (EIP712Lib.isValidSignatureNow(signer, digest, signature)) return true;
+        CyberAgreementRegistry.Delegation storage delegation = delegations[signer];
+        if (delegation.delegate == address(0)) return false;
+        if (delegation.expiry != 0 && delegation.expiry <= block.timestamp) return false;
+        return EIP712Lib.isValidSignatureNow(delegation.delegate, digest, signature);
+    }
 
     function createTemplate(
         mapping(bytes32 => ICyberAgreementRegistry.Template) storage templates,
@@ -1361,13 +1337,7 @@ library CyberAgreementBound {
                 _hashBytesArray(evidence)
             ))
         ));
-        address recovered = ECDSA.recover(digest, signature);
-        CyberAgreementRegistry.Delegation storage delegation = delegations[signer];
-        if (
-            recovered != signer
-                && !(delegation.delegate == recovered
-                    && (delegation.expiry == 0 || delegation.expiry > block.timestamp))
-        ) {
+        if (!signedBySignerOrDelegate(delegations, signer, digest, signature)) {
             revert CyberAgreementRegistry.SignatureVerificationFailed();
         }
 
