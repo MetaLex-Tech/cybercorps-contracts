@@ -79,6 +79,20 @@ contract PaymentToken is ERC20 {
 /// | Admin with code, ECDSA key off    | new key (ERC-1271)     | accepted                | test_Request*_ERC1271Authority                          |
 /// | Admin with code, ECDSA key off    | old key                | InvalidSignature        | test_RevertIf_RequestMint_ERC1271AuthorityOldKey        |
 /// | Admin with EIP-7702 delegation    | its own key            | accepted                | test_RequestMint_EIP7702Authority                       |
+///
+/// Renewal authorizations (MTLX1-17). An admin signs `RenewalAuthorityData`, which names the token and a
+/// deadline. The admin path `requestRenewalFor` takes no signature and keeps its old behaviour.
+///
+/// | Case                                          | Result                    | Test                                                 |
+/// |-----------------------------------------------|---------------------------|------------------------------------------------------|
+/// | Mint authorization used to renew              | InvalidSignature          | test_AUDIT_MTLX1_17_mintAuthorizationCannotRenew     |
+/// | Old renewal replayed after a later renewal    | RenewalAuthorizationUsed  | test_AUDIT_MTLX1_17_oldAuthorizationCannotRollBackExpiry |
+/// | Same renewal used twice                       | RenewalAuthorizationUsed  | test_RevertIf_RenewalAuthorizationReused             |
+/// | Renewal signed for another token              | InvalidSignature          | test_RevertIf_RenewalAuthorizationForAnotherToken    |
+/// | Used after its deadline                       | RenewalDeadlinePassed     | test_RevertIf_RenewalPastDeadline                    |
+/// | Used at its deadline                          | accepted, marked used     | test_RenewalAtDeadline                               |
+/// | New expiry not later than the current one     | ExpiryNotLater            | test_RevertIf_RenewalExpiryNotLater                  |
+/// | Admin path sets an earlier expiry             | accepted                  | test_RequestRenewalFor_CanSetEarlierExpiry           |
 contract LexChexMinterTest is Test {
     using ERC1967ProxyLib for address;
 
@@ -228,6 +242,9 @@ contract LexChexMinterTest is Test {
         assertEq(lexchexMinter.AUTHORITY_TYPEHASH(), keccak256(
             "AuthorityData(uint256 uuid,address owner,string investorName,string investorType,string investorJurisdiction,string investorContact,uint256 mintPrice,uint256 expiry,address paymentToken)"
         ), "Unexpected AUTHORITY_TYPEHASH");
+        assertEq(lexchexMinter.RENEWAL_AUTHORITY_TYPEHASH(), keccak256(
+            "RenewalAuthorityData(uint256 tokenId,uint256 uuid,address owner,string investorName,string investorType,string investorJurisdiction,string investorContact,uint256 mintPrice,uint256 expiry,address paymentToken,uint256 deadline)"
+        ), "Unexpected RENEWAL_AUTHORITY_TYPEHASH");
     }
 
     function test_RevertIf_initializeImplementation() public {
@@ -493,13 +510,13 @@ contract LexChexMinterTest is Test {
             investorJurisdiction: "Delaware",
             investorContact: "test@test.com",
             mintPrice: 0,
-            expiry: block.timestamp + 1 days,
+            expiry: block.timestamp + 2 days, // later than the minted expiry
             paymentToken: address(paymentToken)
         });
-        authoritySignature = LeXcheXUtils.signAuthorizationTypedData(
+        authoritySignature = LeXcheXUtils.signRenewalAuthorizationTypedData(
             vm,
             lexchexMinter.DOMAIN_SEPARATOR(),
-            lexchexMinter.AUTHORITY_TYPEHASH(),
+            lexchexMinter.RENEWAL_AUTHORITY_TYPEHASH(),
             LeXcheXMinter.AuthorityData({
                 uuid: request.uuid,
                 owner: request.owner,
@@ -511,7 +528,9 @@ contract LexChexMinterTest is Test {
                 expiry: request.expiry,
                 paymentToken: request.paymentToken
             }),
-            authorityPrivateKey
+            authorityPrivateKey,
+            0,
+            block.timestamp + 1 hours
         );
         // Request should succeed
         vm.expectEmit(true, true, true, true);
@@ -522,6 +541,7 @@ contract LexChexMinterTest is Test {
         lexchexMinter.requestRenewal(
             request,
             0,
+            block.timestamp + 1 hours,
             authority,
             authoritySignature
         );
@@ -555,10 +575,10 @@ contract LexChexMinterTest is Test {
             expiry: block.timestamp + 1 days,
             paymentToken: address(paymentToken)
         });
-        authoritySignature = LeXcheXUtils.signAuthorizationTypedData(
+        authoritySignature = LeXcheXUtils.signRenewalAuthorizationTypedData(
             vm,
             lexchexMinter.DOMAIN_SEPARATOR(),
-            lexchexMinter.AUTHORITY_TYPEHASH(),
+            lexchexMinter.RENEWAL_AUTHORITY_TYPEHASH(),
             LeXcheXMinter.AuthorityData({
                 uuid: request.uuid,
                 owner: request.owner,
@@ -570,7 +590,9 @@ contract LexChexMinterTest is Test {
                 expiry: request.expiry,
                 paymentToken: request.paymentToken
             }),
-            authorityPrivateKey
+            authorityPrivateKey,
+            0,
+            block.timestamp + 1 hours
         );
 
         // Request should succeed
@@ -582,6 +604,7 @@ contract LexChexMinterTest is Test {
         lexchexMinter.requestRenewal(
             request,
             0,
+            block.timestamp + 1 hours,
             authority,
             authoritySignature
         );
@@ -613,10 +636,10 @@ contract LexChexMinterTest is Test {
             paymentToken: address(paymentToken)
         });
 
-        authoritySignature = LeXcheXUtils.signAuthorizationTypedData(
+        authoritySignature = LeXcheXUtils.signRenewalAuthorizationTypedData(
             vm,
             lexchexMinter.DOMAIN_SEPARATOR(),
-            lexchexMinter.AUTHORITY_TYPEHASH(),
+            lexchexMinter.RENEWAL_AUTHORITY_TYPEHASH(),
             LeXcheXMinter.AuthorityData({
                 uuid: request.uuid,
                 owner: request.owner,
@@ -628,13 +651,15 @@ contract LexChexMinterTest is Test {
                 expiry: request.expiry,
                 paymentToken: request.paymentToken
             }),
-            authorityPrivateKey
+            authorityPrivateKey,
+            0,
+            block.timestamp + 1 hours
         );
 
         // Renewal must now fail because request.owner does not own tokenId=0.
         vm.expectRevert(abi.encodeWithSelector(LeXcheXMinter.RequestOwnerMismatch.selector));
         vm.prank(agent);
-        lexchexMinter.requestRenewal(request, 0, authority, authoritySignature);
+        lexchexMinter.requestRenewal(request, 0, block.timestamp + 1 hours, authority, authoritySignature);
 
         assertEq(lexchex.ownerOf(0), user1, "token owner is still user1");
         assertEq(lexchex.accreditations(0).expiryDate, originalExpiry, "expiry should remain unchanged");
@@ -657,10 +682,10 @@ contract LexChexMinterTest is Test {
         });
 
         // Create an invalid authority signature
-        authoritySignature = LeXcheXUtils.signAuthorizationTypedData(
+        authoritySignature = LeXcheXUtils.signRenewalAuthorizationTypedData(
             vm,
             lexchexMinter.DOMAIN_SEPARATOR(),
-            lexchexMinter.AUTHORITY_TYPEHASH(),
+            lexchexMinter.RENEWAL_AUTHORITY_TYPEHASH(),
             LeXcheXMinter.AuthorityData({
                 uuid: request.uuid,
                 owner: request.owner,
@@ -672,7 +697,9 @@ contract LexChexMinterTest is Test {
                 expiry: request.expiry,
                 paymentToken: request.paymentToken
             }),
-            user1PrivateKey // Intentionally wrong private key
+            user1PrivateKey, // Intentionally wrong private key
+            0,
+            block.timestamp + 1 hours
         );
 
         // Request should fail
@@ -681,6 +708,7 @@ contract LexChexMinterTest is Test {
         lexchexMinter.requestRenewal(
             request,
             0,
+            block.timestamp + 1 hours,
             user1, // the signer, who is not an admin
             authoritySignature
         );
@@ -700,10 +728,10 @@ contract LexChexMinterTest is Test {
             expiry: block.timestamp + 1 days,
             paymentToken: address(paymentToken)
         });
-        authoritySignature = LeXcheXUtils.signAuthorizationTypedData(
+        authoritySignature = LeXcheXUtils.signRenewalAuthorizationTypedData(
             vm,
             lexchexMinter.DOMAIN_SEPARATOR(),
-            lexchexMinter.AUTHORITY_TYPEHASH(),
+            lexchexMinter.RENEWAL_AUTHORITY_TYPEHASH(),
             LeXcheXMinter.AuthorityData({
                 uuid: request.uuid,
                 owner: request.owner,
@@ -715,7 +743,9 @@ contract LexChexMinterTest is Test {
                 expiry: request.expiry,
                 paymentToken: request.paymentToken
             }),
-            authorityPrivateKey
+            authorityPrivateKey,
+            0,
+            block.timestamp + 1 hours
         );
 
         // Request should fail due to token not exist
@@ -724,6 +754,7 @@ contract LexChexMinterTest is Test {
         lexchexMinter.requestRenewal(
             request,
             0,
+            block.timestamp + 1 hours,
             authority,
             authoritySignature
         );
@@ -746,10 +777,10 @@ contract LexChexMinterTest is Test {
             expiry: block.timestamp + 1 days,
             paymentToken: address(paymentToken)
         });
-        authoritySignature = LeXcheXUtils.signAuthorizationTypedData(
+        authoritySignature = LeXcheXUtils.signRenewalAuthorizationTypedData(
             vm,
             lexchexMinter.DOMAIN_SEPARATOR(),
-            lexchexMinter.AUTHORITY_TYPEHASH(),
+            lexchexMinter.RENEWAL_AUTHORITY_TYPEHASH(),
             LeXcheXMinter.AuthorityData({
                 uuid: request.uuid,
                 owner: request.owner,
@@ -761,7 +792,9 @@ contract LexChexMinterTest is Test {
                 expiry: request.expiry,
                 paymentToken: request.paymentToken
             }),
-            authorityPrivateKey
+            authorityPrivateKey,
+            0,
+            block.timestamp + 1 hours
         );
 
         // Request should fail due to voided token
@@ -770,6 +803,7 @@ contract LexChexMinterTest is Test {
         lexchexMinter.requestRenewal(
             request,
             0,
+            block.timestamp + 1 hours,
             authority,
             authoritySignature
         );
@@ -818,11 +852,10 @@ contract LexChexMinterTest is Test {
     function test_RevertIf_RequestRenewalAuthorityKeyMismatch() public {
         testRequestMint();
         LeXcheXMinter.MintRequest memory r = _renewalRequest();
-        bytes memory sig = _signAuthority(r, user1PrivateKey);
+        bytes memory sig = _signRenewal(r, 0, _deadline(), user1PrivateKey);
 
         vm.expectRevert(LeXcheXMinter.InvalidSignature.selector);
-        vm.prank(agent);
-        lexchexMinter.requestRenewal(r, 0, authority, sig);
+        _requestRenewal(r, 0, _deadline(), sig);
     }
 
     function test_RequestRenewal_ERC1271Authority() public {
@@ -831,9 +864,107 @@ contract LexChexMinterTest is Test {
         MigratedAccountLib.migrate(vm, authority, newKey);
         LeXcheXMinter.MintRequest memory r = _renewalRequest();
 
-        vm.prank(agent);
-        lexchexMinter.requestRenewal(r, 0, authority, _signAuthority(r, newKeyPriv));
+        _requestRenewal(r, 0, _deadline(), _signRenewal(r, 0, _deadline(), newKeyPriv));
         assertEq(lexchex.accreditations(0).expiryDate, r.expiry, "should have the new expiry");
+    }
+
+    function test_AUDIT_MTLX1_17_mintAuthorizationCannotRenew() public {
+        LeXcheXMinter.MintRequest memory r = _baseRequest();
+        bytes memory mintSig = _signAuthority(r, authorityPrivateKey);
+        _requestMint(r, authority, mintSig);
+
+        // Same fields as the mint, later expiry: the mint signature still does not cover a renewal
+        r.expiry = block.timestamp + 30 days;
+        vm.expectRevert(LeXcheXMinter.InvalidSignature.selector);
+        _requestRenewal(r, 0, _deadline(), mintSig);
+    }
+
+    function test_AUDIT_MTLX1_17_oldAuthorizationCannotRollBackExpiry() public {
+        testRequestMint();
+        LeXcheXMinter.MintRequest memory first = _renewalRequest();
+        bytes memory firstSig = _signRenewal(first, 0, _deadline(), authorityPrivateKey);
+        _requestRenewal(first, 0, _deadline(), firstSig);
+
+        LeXcheXMinter.MintRequest memory second = _renewalRequest();
+        second.expiry = block.timestamp + 60 days;
+        _requestRenewal(second, 0, _deadline(), _signRenewal(second, 0, _deadline(), authorityPrivateKey));
+
+        vm.expectRevert(LeXcheXMinter.RenewalAuthorizationUsed.selector);
+        _requestRenewal(first, 0, _deadline(), firstSig);
+        assertEq(lexchex.accreditations(0).expiryDate, second.expiry, "expiry should stay at the later renewal");
+    }
+
+    function test_RevertIf_RenewalAuthorizationReused() public {
+        testRequestMint();
+        uint256 mintedExpiry = lexchex.accreditations(0).expiryDate;
+        LeXcheXMinter.MintRequest memory r = _renewalRequest();
+        bytes memory sig = _signRenewal(r, 0, _deadline(), authorityPrivateKey);
+        _requestRenewal(r, 0, _deadline(), sig);
+
+        // The admin path sets the expiry back, so only the single-use check can stop the replay
+        LeXcheXMinter.MintRequest memory back = _renewalRequest();
+        back.expiry = mintedExpiry;
+        vm.prank(authority);
+        lexchexMinter.requestRenewalFor(back, 0);
+
+        vm.expectRevert(LeXcheXMinter.RenewalAuthorizationUsed.selector);
+        _requestRenewal(r, 0, _deadline(), sig);
+    }
+
+    function test_RevertIf_RenewalAuthorizationForAnotherToken() public {
+        testRequestMint();
+        // user1 also holds token 1, so the owner check alone does not tell the two tokens apart
+        vm.prank(authority);
+        uint256 secondToken = lexchexMinter.adminMintFor(_baseRequest());
+        assertEq(lexchex.ownerOf(secondToken), user1, "user1 should hold the second token");
+        LeXcheXMinter.MintRequest memory r = _renewalRequest();
+        bytes memory sigForToken0 = _signRenewal(r, 0, _deadline(), authorityPrivateKey);
+
+        vm.expectRevert(LeXcheXMinter.InvalidSignature.selector);
+        _requestRenewal(r, secondToken, _deadline(), sigForToken0);
+    }
+
+    function test_RevertIf_RenewalPastDeadline() public {
+        testRequestMint();
+        LeXcheXMinter.MintRequest memory r = _renewalRequest();
+        uint256 deadline = _deadline();
+        bytes memory sig = _signRenewal(r, 0, deadline, authorityPrivateKey);
+        vm.warp(deadline + 1);
+
+        vm.expectRevert(LeXcheXMinter.RenewalDeadlinePassed.selector);
+        _requestRenewal(r, 0, deadline, sig);
+    }
+
+    function test_RenewalAtDeadline() public {
+        testRequestMint();
+        LeXcheXMinter.MintRequest memory r = _renewalRequest();
+        uint256 deadline = _deadline();
+        bytes memory sig = _signRenewal(r, 0, deadline, authorityPrivateKey);
+        vm.warp(deadline);
+
+        _requestRenewal(r, 0, deadline, sig);
+        assertEq(lexchex.accreditations(0).expiryDate, r.expiry, "should have the new expiry");
+        assertTrue(lexchexMinter.usedRenewalAuthorizations(_renewalDigest(r, 0, deadline)), "should be used");
+    }
+
+    function test_RevertIf_RenewalExpiryNotLater() public {
+        testRequestMint();
+        LeXcheXMinter.MintRequest memory r = _renewalRequest();
+        r.expiry = lexchex.accreditations(0).expiryDate;
+        bytes memory sig = _signRenewal(r, 0, _deadline(), authorityPrivateKey);
+
+        vm.expectRevert(LeXcheXMinter.ExpiryNotLater.selector);
+        _requestRenewal(r, 0, _deadline(), sig);
+    }
+
+    function test_RequestRenewalFor_CanSetEarlierExpiry() public {
+        testRequestMint();
+        LeXcheXMinter.MintRequest memory r = _renewalRequest();
+        r.expiry = block.timestamp + 1 hours;
+
+        vm.prank(authority);
+        lexchexMinter.requestRenewalFor(r, 0);
+        assertEq(lexchex.accreditations(0).expiryDate, r.expiry, "admin path should set the earlier expiry");
     }
 
     function testSetLexchex() public {
@@ -996,5 +1127,74 @@ contract LexChexMinterTest is Test {
         (, tokenId) = lexchexMinter.requestMint(
             r, templateId, requestSalt, globalValues, parties, partyValues, agreementSignature, auth_, sig
         );
+    }
+
+    function _deadline() private view returns (uint256) {
+        return block.timestamp + 1 hours;
+    }
+
+    function _signRenewal(LeXcheXMinter.MintRequest memory r, uint256 tokenId, uint256 deadline, uint256 key)
+        private
+        view
+        returns (bytes memory)
+    {
+        return LeXcheXUtils.signRenewalAuthorizationTypedData(
+            vm,
+            lexchexMinter.DOMAIN_SEPARATOR(),
+            lexchexMinter.RENEWAL_AUTHORITY_TYPEHASH(),
+            _authorityData(r),
+            key,
+            tokenId,
+            deadline
+        );
+    }
+
+    function _renewalDigest(LeXcheXMinter.MintRequest memory r, uint256 tokenId, uint256 deadline)
+        private
+        view
+        returns (bytes32)
+    {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                lexchexMinter.RENEWAL_AUTHORITY_TYPEHASH(),
+                tokenId,
+                r.uuid,
+                r.owner,
+                keccak256(bytes(r.investorName)),
+                keccak256(bytes(r.investorType)),
+                keccak256(bytes(r.investorJurisdiction)),
+                keccak256(bytes(r.investorContact)),
+                r.mintPrice,
+                r.expiry,
+                r.paymentToken,
+                deadline
+            )
+        );
+        return keccak256(abi.encodePacked("\x19\x01", lexchexMinter.DOMAIN_SEPARATOR(), structHash));
+    }
+
+    function _authorityData(LeXcheXMinter.MintRequest memory r)
+        private
+        pure
+        returns (LeXcheXMinter.AuthorityData memory)
+    {
+        return LeXcheXMinter.AuthorityData({
+            uuid: r.uuid,
+            owner: r.owner,
+            investorName: r.investorName,
+            investorType: r.investorType,
+            investorJurisdiction: r.investorJurisdiction,
+            investorContact: r.investorContact,
+            mintPrice: r.mintPrice,
+            expiry: r.expiry,
+            paymentToken: r.paymentToken
+        });
+    }
+
+    function _requestRenewal(LeXcheXMinter.MintRequest memory r, uint256 tokenId, uint256 deadline, bytes memory sig)
+        private
+    {
+        vm.prank(agent);
+        lexchexMinter.requestRenewal(r, tokenId, deadline, authority, sig);
     }
 }
