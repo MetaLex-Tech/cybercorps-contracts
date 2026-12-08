@@ -47,10 +47,9 @@ import "../libs/auth.sol";
 import "./lexchex.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {EIP712Lib} from "../libs/EIP712Lib.sol";
 
 contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
-    using ECDSA for bytes32;
     using SafeERC20 for IERC20;
 
     // Domain information
@@ -149,10 +148,11 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
         address[] memory _parties,
         string[][] memory _partyValues,
         bytes memory agreementSignature,  // Signature for the agreement
+        address authority,                 // Admin who signed the authority data
         bytes memory authoritySignature    // Signature from authority for verification
     ) external returns (bytes32 agreementId, uint256 tokenId) {
         // 1. Verify authority signature is from an admin using EIP-712
-        _verifyAuthoritySignature(request, authoritySignature);
+        _verifyAuthoritySignature(request, authority, authoritySignature);
 
         // 2. Handle payment using safeTransferFrom
         if (request.mintPrice > 0) {
@@ -316,10 +316,11 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
     function requestRenewal(
         MintRequest calldata request,
         uint256 tokenId,
+        address authority,
         bytes memory authoritySignature
     ) external {
         // 1. Verify authority signature is from an admin using EIP-712
-        _verifyAuthoritySignature(request, authoritySignature);
+        _verifyAuthoritySignature(request, authority, authoritySignature);
 
         // get the accreditation
         Accreditation memory acc = LeXcheX(lexchex).accreditations(tokenId);
@@ -405,8 +406,11 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
         emit RenewalCompleted(request.owner, tokenId, acc.agreementId);
     }
 
+    /// @notice Reverts unless `authority` is an admin and `signature` is valid for `authority` over the
+    /// request's authority data. An admin with code signs through ERC-1271.
     function _verifyAuthoritySignature(
         MintRequest memory request,
+        address authority,
         bytes memory signature
     ) internal view {
         // Create AuthorityData struct for signature verification
@@ -422,14 +426,9 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
             paymentToken: request.paymentToken
         });
 
-        // Hash the data according to EIP-712
-        bytes32 digest = _hashTypedDataV4(data);
-
-        // Recover the signer address
-        address recoveredSigner = digest.recover(signature);
-
-        // Check if the recovered signer is at least an admin
-        BorgAuth(auth).onlyRole(BorgAuth(auth).ADMIN_ROLE(), recoveredSigner);
+        // Check the role first, so only an admin's code runs in the signature check
+        BorgAuth(auth).onlyRole(BorgAuth(auth).ADMIN_ROLE(), authority);
+        if (!EIP712Lib.isValidSignatureNow(authority, _hashTypedDataV4(data), signature)) revert InvalidSignature();
     }
 
     function _hashTypedDataV4(AuthorityData memory data) internal view returns (bytes32) {

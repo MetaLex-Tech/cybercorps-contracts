@@ -44,6 +44,7 @@ import {BorgAuth} from "../src/libs/auth.sol";
 import {CyberAgreementRegistry} from "../src/CyberAgreementRegistry.sol";
 import {CyberAgreementUtils} from "./libs/CyberAgreementUtils.sol";
 import {LeXcheXUtils} from "./libs/LeXcheXUtils.sol";
+import {MigratedAccount, MigratedAccountLib} from "./libs/MigratedAccount.sol";
 import {ERC1967ProxyLib} from "./libs/ERC1967ProxyLib.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
@@ -66,6 +67,18 @@ contract PaymentToken is ERC20 {
     }
 }
 
+/// @notice Authority signature checks in `requestMint` and `requestRenewal`. The caller names the
+/// `authority`. The minter checks that it is an admin, then checks the signature for that address.
+///
+/// | Authority account                 | Signature              | Result                  | Test                                                    |
+/// |-----------------------------------|------------------------|-------------------------|---------------------------------------------------------|
+/// | Admin EOA                         | its own key            | accepted                | testRequestMint, testRequestRenewal                     |
+/// | Not an admin                      | its own key            | BorgAuth_NotAuthorized  | test_RevertIf_Request*InvalidAuthoritySignature         |
+/// | Admin EOA                         | another key            | InvalidSignature        | test_RevertIf_Request*AuthorityKeyMismatch              |
+/// | Admin EOA                         | malformed bytes        | InvalidSignature        | test_RevertIf_RequestMintMalformedAuthoritySignature    |
+/// | Admin with code, ECDSA key off    | new key (ERC-1271)     | accepted                | test_Request*_ERC1271Authority                          |
+/// | Admin with code, ECDSA key off    | old key                | InvalidSignature        | test_RevertIf_RequestMint_ERC1271AuthorityOldKey        |
+/// | Admin with EIP-7702 delegation    | its own key            | accepted                | test_RequestMint_EIP7702Authority                       |
 contract LexChexMinterTest is Test {
     using ERC1967ProxyLib for address;
 
@@ -280,6 +293,7 @@ contract LexChexMinterTest is Test {
             parties,
             partyValues,
             agreementSignature,
+            authority,
             authoritySignature
         );
 
@@ -344,6 +358,7 @@ contract LexChexMinterTest is Test {
             parties,
             partyValues,
             agreementSignature,
+            authority,
             authoritySignature
         );
 
@@ -397,6 +412,7 @@ contract LexChexMinterTest is Test {
             parties,
             partyValues,
             agreementSignature,
+            user1, // the signer, who is not an admin
             authoritySignature
         );
     }
@@ -457,6 +473,7 @@ contract LexChexMinterTest is Test {
             parties,
             partyValues,
             agreementSignature,
+            authority,
             authoritySignature
         );
     }
@@ -505,6 +522,7 @@ contract LexChexMinterTest is Test {
         lexchexMinter.requestRenewal(
             request,
             0,
+            authority,
             authoritySignature
         );
 
@@ -564,6 +582,7 @@ contract LexChexMinterTest is Test {
         lexchexMinter.requestRenewal(
             request,
             0,
+            authority,
             authoritySignature
         );
 
@@ -615,7 +634,7 @@ contract LexChexMinterTest is Test {
         // Renewal must now fail because request.owner does not own tokenId=0.
         vm.expectRevert(abi.encodeWithSelector(LeXcheXMinter.RequestOwnerMismatch.selector));
         vm.prank(agent);
-        lexchexMinter.requestRenewal(request, 0, authoritySignature);
+        lexchexMinter.requestRenewal(request, 0, authority, authoritySignature);
 
         assertEq(lexchex.ownerOf(0), user1, "token owner is still user1");
         assertEq(lexchex.accreditations(0).expiryDate, originalExpiry, "expiry should remain unchanged");
@@ -662,6 +681,7 @@ contract LexChexMinterTest is Test {
         lexchexMinter.requestRenewal(
             request,
             0,
+            user1, // the signer, who is not an admin
             authoritySignature
         );
     }
@@ -704,6 +724,7 @@ contract LexChexMinterTest is Test {
         lexchexMinter.requestRenewal(
             request,
             0,
+            authority,
             authoritySignature
         );
     }
@@ -749,8 +770,70 @@ contract LexChexMinterTest is Test {
         lexchexMinter.requestRenewal(
             request,
             0,
+            authority,
             authoritySignature
         );
+    }
+
+    function test_RevertIf_RequestMintAuthorityKeyMismatch() public {
+        LeXcheXMinter.MintRequest memory r = _baseRequest();
+        bytes memory sig = _signAuthority(r, user1PrivateKey);
+
+        vm.expectRevert(LeXcheXMinter.InvalidSignature.selector);
+        _requestMint(r, authority, sig);
+    }
+
+    function test_RevertIf_RequestMintMalformedAuthoritySignature() public {
+        vm.expectRevert(LeXcheXMinter.InvalidSignature.selector);
+        _requestMint(_baseRequest(), authority, hex"1234");
+    }
+
+    function test_RequestMint_ERC1271Authority() public {
+        (address newKey, uint256 newKeyPriv) = makeAddrAndKey("authorityNewKey");
+        MigratedAccountLib.migrate(vm, authority, newKey);
+        LeXcheXMinter.MintRequest memory r = _baseRequest();
+
+        uint256 tokenId = _requestMint(r, authority, _signAuthority(r, newKeyPriv));
+        assertEq(lexchex.ownerOf(tokenId), user1, "token should be owned by user 1");
+    }
+
+    function test_RevertIf_RequestMint_ERC1271AuthorityOldKey() public {
+        (address newKey,) = makeAddrAndKey("authorityNewKey");
+        LeXcheXMinter.MintRequest memory r = _baseRequest();
+        bytes memory oldKeySig = _signAuthority(r, authorityPrivateKey);
+        MigratedAccountLib.migrate(vm, authority, newKey);
+
+        vm.expectRevert(LeXcheXMinter.InvalidSignature.selector);
+        _requestMint(r, authority, oldKeySig);
+    }
+
+    function test_RequestMint_EIP7702Authority() public {
+        MigratedAccountLib.delegate7702(vm, authority, address(new MigratedAccount()));
+        LeXcheXMinter.MintRequest memory r = _baseRequest();
+
+        uint256 tokenId = _requestMint(r, authority, _signAuthority(r, authorityPrivateKey));
+        assertEq(lexchex.ownerOf(tokenId), user1, "token should be owned by user 1");
+    }
+
+    function test_RevertIf_RequestRenewalAuthorityKeyMismatch() public {
+        testRequestMint();
+        LeXcheXMinter.MintRequest memory r = _renewalRequest();
+        bytes memory sig = _signAuthority(r, user1PrivateKey);
+
+        vm.expectRevert(LeXcheXMinter.InvalidSignature.selector);
+        vm.prank(agent);
+        lexchexMinter.requestRenewal(r, 0, authority, sig);
+    }
+
+    function test_RequestRenewal_ERC1271Authority() public {
+        testRequestMint();
+        (address newKey, uint256 newKeyPriv) = makeAddrAndKey("authorityNewKey");
+        MigratedAccountLib.migrate(vm, authority, newKey);
+        LeXcheXMinter.MintRequest memory r = _renewalRequest();
+
+        vm.prank(agent);
+        lexchexMinter.requestRenewal(r, 0, authority, _signAuthority(r, newKeyPriv));
+        assertEq(lexchex.accreditations(0).expiryDate, r.expiry, "should have the new expiry");
     }
 
     function testSetLexchex() public {
@@ -824,6 +907,7 @@ contract LexChexMinterTest is Test {
             parties,
             partyValues,
             agreementSignature,
+            authority,
             authoritySignature
         );
         assertEq(agentPaymentBalanceBefore - paymentToken2.balanceOf(agent), 10e18, "payment amount is not correct");
@@ -860,5 +944,57 @@ contract LexChexMinterTest is Test {
 
         // Verify requestMint() should still work
         testRequestMint();
+    }
+
+    function _baseRequest() private view returns (LeXcheXMinter.MintRequest memory) {
+        return LeXcheXMinter.MintRequest({
+            uuid: 1,
+            owner: user1,
+            investorName: "Test Entity",
+            investorType: "LLC",
+            investorJurisdiction: "Delaware",
+            investorContact: "test@test.com",
+            mintPrice: 10e6,
+            expiry: block.timestamp + 1 days,
+            paymentToken: address(paymentToken)
+        });
+    }
+
+    /// @dev A renewal of token 0 to a later expiry than `testRequestMint` gives it.
+    function _renewalRequest() private view returns (LeXcheXMinter.MintRequest memory r) {
+        r = _baseRequest();
+        r.uuid = 2;
+        r.mintPrice = 0;
+        r.expiry = block.timestamp + 30 days;
+    }
+
+    function _signAuthority(LeXcheXMinter.MintRequest memory r, uint256 key) private view returns (bytes memory) {
+        return LeXcheXUtils.signAuthorizationTypedData(
+            vm,
+            lexchexMinter.DOMAIN_SEPARATOR(),
+            lexchexMinter.AUTHORITY_TYPEHASH(),
+            LeXcheXMinter.AuthorityData({
+                uuid: r.uuid,
+                owner: r.owner,
+                investorName: r.investorName,
+                investorType: r.investorType,
+                investorJurisdiction: r.investorJurisdiction,
+                investorContact: r.investorContact,
+                mintPrice: r.mintPrice,
+                expiry: r.expiry,
+                paymentToken: r.paymentToken
+            }),
+            key
+        );
+    }
+
+    function _requestMint(LeXcheXMinter.MintRequest memory r, address auth_, bytes memory sig)
+        private
+        returns (uint256 tokenId)
+    {
+        vm.prank(agent);
+        (, tokenId) = lexchexMinter.requestMint(
+            r, templateId, requestSalt, globalValues, parties, partyValues, agreementSignature, auth_, sig
+        );
     }
 }
