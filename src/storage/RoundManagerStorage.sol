@@ -123,6 +123,9 @@ library RoundManagerStorage {
     error MinimumAlreadySet();
     error SignedEndTimeAlreadySet();
     error SignedEndTimeMismatch();
+    error InvalidEscrowedSignature();
+    error EndTimeReductionRestricted();
+    error EndTimeAfterMinimumDeadline();
     error ArrayLengthMismatch();
     error AgreementNotInRound(bytes32 agreementId);
     error NotCommitted(bytes32 agreementId);
@@ -131,6 +134,9 @@ library RoundManagerStorage {
     error CommitmentListInvalid();
 
     event RoundMinimumSet(bytes32 indexed roundId, uint256 minRaise, uint256 deadline);
+    event EscrowedSignatureRenewed(bytes32 indexed roundId);
+    event RoundEndTimeUpdated(bytes32 indexed roundId, uint256 oldEndTime, uint256 newEndTime);
+    event RoundClosed(bytes32 indexed roundId, uint256 closedAt);
     event AllocationCommitted(bytes32 indexed agreementId, bytes32 indexed roundId, uint256 amount, uint256 committedTotal);
     event AllocationUncommitted(bytes32 indexed agreementId, bytes32 indexed roundId, uint256 amount, uint256 committedTotal);
 
@@ -685,6 +691,53 @@ library RoundManagerStorage {
             _escrowedStructHash(round, endTime), round.escrowedSignature
         )) revert SignedEndTimeMismatch();
         ds.signedEndTime[roundId] = endTime;
+    }
+
+    /// @notice Sets a new end time for a round. It keeps the end time that the officer signed.
+    /// @dev Called via delegatecall from RoundManager. external to keep this off RoundManager's bytecode.
+    function setRoundEndTime(bytes32 roundId, uint256 newEndTime) external {
+        Round storage round = getRound(roundId);
+        if (round.id == bytes32(0)) revert InvalidRound();
+        if (round.restrictEndTimeReduction && newEndTime < round.endTime) revert EndTimeReductionRestricted();
+        if (isMinimumPending(roundId)) {
+            (, uint256 deadline, ) = getRoundMinimum(roundId);
+            if (newEndTime > deadline) revert EndTimeAfterMinimumDeadline();
+        }
+        uint256 oldEndTime = round.endTime;
+        recordSignedEndTime(roundId);
+        round.endTime = newEndTime;
+        emit RoundEndTimeUpdated(roundId, oldEndTime, newEndTime);
+    }
+
+    /// @notice Closes a round now. It keeps the end time that the officer signed.
+    /// @dev Called via delegatecall from RoundManager. external to keep this off RoundManager's bytecode.
+    function closeRoundNow(bytes32 roundId) external {
+        Round storage round = getRound(roundId);
+        if (round.id == bytes32(0)) revert InvalidRound();
+        if (round.restrictEndTimeReduction) revert EndTimeReductionRestricted();
+        uint256 oldEndTime = round.endTime;
+        recordSignedEndTime(roundId);
+        round.endTime = block.timestamp;
+        emit RoundEndTimeUpdated(roundId, oldEndTime, block.timestamp);
+        emit RoundClosed(roundId, block.timestamp);
+    }
+
+    /// @notice Replaces the officer's round signature with a new signature over the same round terms.
+    /// The officer signs again when the old signature stops working, for example after the officer's
+    /// account moves to contract code or a multisig officer changes its signers.
+    /// The signature must not be empty, as at round creation. Each later cert carries it as the issuer's
+    /// signature.
+    /// @dev Called via delegatecall from RoundManager. external to keep this off RoundManager's bytecode.
+    function renewEscrowedSignature(bytes32 roundId, bytes calldata signature) external {
+        Round storage round = getRound(roundId);
+        if (round.id == bytes32(0)) revert InvalidRound();
+        if (signature.length == 0) revert InvalidEscrowedSignature();
+        if (!EIP712Lib.verifySignature(
+            EIP712_NAME, EIP712_VERSION, address(this), round.authorityOfficer,
+            _escrowedStructHash(round, _signedEndTime(round)), signature
+        )) revert InvalidEscrowedSignature();
+        round.escrowedSignature = signature;
+        emit EscrowedSignatureRenewed(roundId);
     }
 
     function _signedEndTime(Round storage round) private view returns (uint256) {

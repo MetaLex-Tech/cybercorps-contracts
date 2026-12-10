@@ -334,7 +334,7 @@ contract PumpCorpFactory is UUPSUpgradeable, BorgAuthACL {
         address[] memory conditionAddresses,
         bytes memory signature
     ) internal view {
-        address recovered = CorpFactoryMetadataLib.recoverSigner(
+        bool valid = CorpFactoryMetadataLib.isValid(
             METADATA_DOMAIN_NAME,
             address(this),
             CorpFactoryMetadataLib.RoundSupplementalData({
@@ -357,7 +357,7 @@ contract PumpCorpFactory is UUPSUpgradeable, BorgAuthACL {
             }),
             signature
         );
-        if (recovered != officer.eoa) revert InvalidMetadataSignature();
+        if (!valid) revert InvalidMetadataSignature();
     }
 
     // TODO WIP: currently not in use. Will need metasig support

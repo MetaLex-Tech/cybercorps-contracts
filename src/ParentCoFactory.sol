@@ -55,7 +55,7 @@ import "./storage/LedgerEntryTokenStorage.sol";
 import "./libs/auth.sol";
 import "@openzeppelin/contracts/utils/Create2.sol";
 import "@openzeppelin/contracts/utils/Strings.sol";
-import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {EIP712Lib} from "./libs/EIP712Lib.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
 
@@ -75,7 +75,6 @@ interface ICyberCorpLocal {
 
 contract ParentCoFactory is UUPSUpgradeable, BorgAuthACL, IERC721Receiver {
     using Strings for string;
-    using ECDSA for bytes32;
     
     error InvalidSalt();
     error RoundManagerAlreadyExists();
@@ -448,11 +447,8 @@ contract ParentCoFactory is UUPSUpgradeable, BorgAuthACL, IERC721Receiver {
         CompanyOfficer memory signingOfficer;
         bool signerFound;
         for (uint256 i = 0; i < parentCoOfficers.length; i++) {
-            address escrowSigner = escrowAuthorizationHash(
-                parentCoOfficers[i].name,
-                parentCoOfficers[i].contact
-            ).recover(parentCoSignatureHash);
-            if (parentCoOfficers[i].eoa == escrowSigner) {
+            bytes32 authorization = escrowAuthorizationHash(parentCoOfficers[i].name, parentCoOfficers[i].contact);
+            if (EIP712Lib.isValidSignatureNow(parentCoOfficers[i].eoa, authorization, parentCoSignatureHash)) {
                 signingOfficer = parentCoOfficers[i];
                 signerFound = true;
                 break;
