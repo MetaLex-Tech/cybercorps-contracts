@@ -13,6 +13,7 @@
   * [Cap table records, modeling and compliance](webapp/captable-tools.md)
   * [Token grants and onchain vesting](webapp/grants.md)
   * [The boardRoom](webapp/boardroom.md)
+* [Law Firm Space](webapp/law-firms.md)
 * [Agentic transactions](webapp/agentic-transactions.md)
 * [cyberSign](webapp/cybersign.md)
 * [cyberRAISE](webapp/cyberraise.md)

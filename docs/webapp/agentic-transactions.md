@@ -14,6 +14,30 @@ This interface is in the November 4 production source and requires the
 `AGENTIC_TRANSACTIONS_ENABLED` setting. This documentation review did not
 read the hosted setting. Availability of one action does not enable another.
 
+## Connect to the documentation MCP server
+
+The public MetaLeX documentation MCP server uses Streamable HTTP at
+`https://docs.metalex.tech/~gitbook/mcp`. Choose the command for your
+client in a project where you want to add this server.
+
+| Client | Terminal command |
+| --- | --- |
+| Claude Code | `claude mcp add --transport http metalex-docs https://docs.metalex.tech/~gitbook/mcp` |
+| Codex | `codex mcp add metalex-docs --url https://docs.metalex.tech/~gitbook/mcp` |
+| Google Antigravity | `agy mcp add --type http metalex-docs https://docs.metalex.tech/~gitbook/mcp` |
+
+In a new session, try a public example. Search with `searchDocumentation`
+for “tokenize part of a position”, then use `getPage` on the result for
+[the cap table](captable.md). Confirm which companies qualify before
+applying the answer. Keep private company information out of these requests.
+
+This server exposes documentation search, page retrieval, questions
+and feedback. It has no authority to read a private company file,
+prepare a transaction or sign. The [agent toolkit](https://github.com/MetaLex-Tech/cybercorps-contracts/tree/develop/agent-toolkit)
+includes a local example and client setup instructions. The
+[authorized app client](#use-an-mcp-client) described below requires
+separate access.
+
 ## Review and authorize
 
 Read the deterministic action summary and expand its documents. Check the

@@ -1,0 +1,6 @@
+{
+  "company": "Example Orchard, Inc. (fictional)",
+  "position": {"id": "P1", "total": 2000, "tokenized": 250, "tokenize_more": 250},
+  "safe": {"agreed_usdc": 10000, "received_usdc": 10000, "signed": true},
+  "review": {"proposal_revision": 2, "reviewed_revision": 1, "payment_status": "unknown"}
+}

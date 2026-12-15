@@ -22,6 +22,17 @@ choose **Form a company**.
   form it from the launchpad's own flow (see [Launchpads](launchpads.md)).
   This form does not create a launchpad's vehicle.
 
+## Delaware incorporation and USDC payment
+
+For a new Delaware corporation, select the corporation type and Delaware
+as the state of formation. Confirm the proposed name, people and equity
+terms before submitting the order. For an existing company, use the
+[existing company workflow](company.md).
+
+Keep the USDC formation receipt with the order. To verify incorporation,
+check the filed certificate for the company name and filing date. Track
+the EIN separately. See [what each record establishes](https://www.metalex.tech/guides/delaware-company-usdc).
+
 ## What the \$1,000 covers
 
 Formation costs a flat **\$1,000, all inclusive, paid in USDC**. It

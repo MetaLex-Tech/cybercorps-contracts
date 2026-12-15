@@ -21,6 +21,12 @@ contracts. The apps support Ethereum, Base, Arbitrum and selected workflows
 on Robinhood Chain. [Network availability](webapp/README.md#network-availability)
 depends on the workflow and the targeted company’s deployed contracts.
 
+## Find a workflow
+
+* [Set up a SAFE round with USDC](webapp/cyberraise.md#safe-round-in-usdc) or [pay for a Delaware formation](webapp/formation.md#delaware-incorporation-and-usdc-payment).
+* [Review a company file in Law Firm Space](webapp/law-firms.md) or [compare board and stockholder consent](webapp/boardroom.md#board-and-stockholder-consent).
+* [Connect an AI agent to the public docs](webapp/agentic-transactions.md#connect-to-the-documentation-mcp-server) or [review an action prepared in the app](webapp/agentic-transactions.md#review-and-authorize).
+
 ## Core terms
 
 * A **cyberCORP** is the company's onchain presence: its `CyberCorp` contract
