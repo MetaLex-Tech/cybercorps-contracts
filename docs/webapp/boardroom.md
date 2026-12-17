@@ -157,6 +157,19 @@ knows and does not let you submit twice:
   looks for it, and if it never landed, the dialog lets you reopen the
   same prepared agreement after you confirm that.
 
+## Board and stockholder consent
+
+A board consent records director action. A stockholder consent records
+holder action. Ask counsel to check the proposed action against the
+governing documents, applicable rules and voting groups. If both bodies
+must act, track each approval separately. A signed board consent alone
+does not demonstrate stockholder approval.
+
+For a written consent, open company Documents, select the supported
+body or bodies and check the exact clauses, exhibits and signer capacities.
+See [the preparation checklist](https://www.metalex.tech/guides/board-stockholder-consents).
+The issuance consent below covers a specific board workflow.
+
 ## Board approvals
 
 Board approvals put written consents of the board (in lieu of a meeting,

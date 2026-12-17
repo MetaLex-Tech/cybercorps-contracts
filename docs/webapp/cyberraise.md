@@ -10,6 +10,20 @@ cyberCORPs app's **cyberRaise** sidebar item opens it.
 
 ![cyberRAISE](../.gitbook/assets/webapp/cyberraise-home.png)
 
+## SAFE round in USDC
+
+To raise on a SAFE with USDC, start in **cyberRaise**. Choose
+[Ticket by Ticket or Structured Round](#choose-ticket-by-ticket-or-a-structured-round).
+Use separate tickets when investors negotiate different terms. Use a
+structured round for common terms. Check the agreement type, payment
+asset and network on the actual offer. If USDC is unavailable there,
+stop before sharing the offer or sending funds.
+
+Compare the signed SAFE, the payment receipt and the round status
+separately. Payment alone does not establish how many shares will issue
+at conversion. [ACE](ace.md) addresses a different question, how to
+raise with a community token. See the [USDC walkthrough](https://www.metalex.tech/guides/safe-round-usdc).
+
 ## Run a raise
 
 A new raise first asks **how would you like to structure your raise?**

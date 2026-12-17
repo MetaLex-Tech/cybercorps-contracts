@@ -43,10 +43,16 @@ The contracts in this repository underlie a growing application stack: *cyberRAI
 
 Live on **Ethereum mainnet**, **Arbitrum**, and **Base**.
 
-> 📖 **[Read the full protocol documentation →](https://gabriel-j-shapiro.gitbook.io/metalex-docs)**
+> 📖 **[Read the full protocol documentation →](https://docs.metalex.tech/)**
 > Tutorials, how-to guides, a complete contract reference, and the design rationale behind the protocol. Documentation source lives in [`docs/`](./docs) and is organized per the [Diátaxis](https://diataxis.fr/) framework.
 
 ---
+
+## MetaLeX agent toolkit
+
+[Connect a coding agent to the public docs](agent-toolkit/README.md), try
+five skills and run a fictional financing review. The examples need no
+company account or wallet.
 
 ## Architecture
 

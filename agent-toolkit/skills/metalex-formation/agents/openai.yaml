@@ -1,0 +1,4 @@
+interface:
+  display_name: "MetaLeX Formation"
+  short_description: "Formation evidence checklist"
+  default_prompt: "Use $metalex-formation to review a fictional example and identify missing evidence."
