@@ -12,6 +12,10 @@ records the approvals for each change. The ledger checks the limits on every inc
 | Who owns the shares? | Each `LedgerEntryToken` (LET) records legal ownership. Governance uses unit-based, record-date checkpoints derived from that register. |
 | Who can adopt this release? | New companies at formation and compatible existing v5 companies by opt-in upgrade. Both reach the same governed state. |
 
+See the [Protocol Assumptions Register](../../specs/protocol-assumptions.md) for the proposed
+conditions behind this design and the evidence each owner should supply. Open proposals such
+as [GOV-007](../../specs/protocol-assumptions.md#gov-007) leave the decisions in §10 unchanged.
+
 ## 1. Scope
 
 The release covers charter-level supply limits and their amendment, class-wide forward and reverse
