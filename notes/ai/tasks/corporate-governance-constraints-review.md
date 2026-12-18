@@ -1,5 +1,13 @@
 # Corporate governance constraints · design review
 
+**Assumptions review · December 18, 2026.** Codex added the [shared register](../../../specs/protocol-assumptions.md)
+on `codex/protocol-assumptions-register` from `9dab953fea0b1447cf531e2e62b38bbccd48c710`.
+The entries and owner assignments are proposed. D9 and §11 still govern the plan.
+The [register sources](../../../specs/protocol-assumptions.md#review-sources) link prior responses,
+including the acknowledged legal-form limitation. No finding specific to the register was found
+in the audit sources listed below. No contract or release action. Next, Pro and Labs should
+review the affected IDs and record decisions and evidence separately.
+
 **Plan revised · December 17, 2026.** The [canonical proposal](../../plans/corporate-governance-constraints-plan.md)
 now covers two managers, one release, [formation and v5 upgrades](../../plans/corporate-governance-constraints-plan.md#4-two-ways-to-activate),
 authoritative class and series caps, configurable voting ratios and split validation. The review
