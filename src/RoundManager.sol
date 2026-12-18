@@ -110,6 +110,7 @@ contract RoundManager is
     event EOIRecalled(bytes32 agreementId, address indexed investor, bytes32 indexed roundId);
     event LexChexUpdated(address indexed lexChex, address indexed oldLexChex);
     event RoundMinimumSet(bytes32 indexed roundId, uint256 minRaise, uint256 deadline);
+    event EscrowedSignatureRenewed(bytes32 indexed roundId);
     event RoundMinimumMet(bytes32 indexed roundId, uint256 committedTotal);
     event AllocationCommitted(bytes32 indexed agreementId, bytes32 indexed roundId, uint256 amount, uint256 committedTotal);
     event AllocationUncommitted(bytes32 indexed agreementId, bytes32 indexed roundId, uint256 amount, uint256 committedTotal);
@@ -358,17 +359,7 @@ contract RoundManager is
     /// @param roundId The round ID
     /// @param newEndTime The new end timestamp
     function setRoundEndTime(bytes32 roundId, uint256 newEndTime) external onlyOwner {
-        Round storage round = RoundManagerStorage.getRound(roundId);
-        if (round.id == bytes32(0)) revert InvalidRound();
-        if (round.restrictEndTimeReduction && newEndTime < round.endTime) revert EndTimeReductionRestricted();
-        if (RoundManagerStorage.isMinimumPending(roundId)) {
-            (, uint256 deadline, ) = RoundManagerStorage.getRoundMinimum(roundId);
-            if (newEndTime > deadline) revert EndTimeAfterMinimumDeadline();
-        }
-        uint256 oldEndTime = round.endTime;
-        RoundManagerStorage.recordSignedEndTime(roundId);
-        round.endTime = newEndTime;
-        emit RoundEndTimeUpdated(roundId, oldEndTime, newEndTime);
+        RoundManagerStorage.setRoundEndTime(roundId, newEndTime);
     }
 
     /// @notice Owner sets the end time that the officer signed, for a round whose end time changed
@@ -378,17 +369,15 @@ contract RoundManager is
         RoundManagerStorage.restoreSignedEndTime(roundId, signedEndTime);
     }
 
+    /// @notice Owner sets a new officer signature over the same round terms, when the old one stops working
+    function renewEscrowedSignature(bytes32 roundId, bytes calldata signature) external onlyOwner {
+        RoundManagerStorage.renewEscrowedSignature(roundId, signature);
+    }
+
     /// @notice Owner can close the round immediately by setting endTime to now
     /// @param roundId The round ID
     function closeRoundNow(bytes32 roundId) external onlyOwner {
-        Round storage round = RoundManagerStorage.getRound(roundId);
-        if (round.id == bytes32(0)) revert InvalidRound();
-        if (round.restrictEndTimeReduction) revert EndTimeReductionRestricted();
-        uint256 oldEndTime = round.endTime;
-        RoundManagerStorage.recordSignedEndTime(roundId);
-        round.endTime = block.timestamp;
-        emit RoundEndTimeUpdated(roundId, oldEndTime, round.endTime);
-        emit RoundClosed(roundId, block.timestamp);
+        RoundManagerStorage.closeRoundNow(roundId);
     }
 
     function getRound(

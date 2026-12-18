@@ -78,4 +78,35 @@ library LeXcheXUtils {
         signature = abi.encodePacked(r, s, v);
         return signature;
     }
+
+    /// @dev Signs a renewal authorization for token `tokenId`, valid until `deadline`.
+    function signRenewalAuthorizationTypedData(
+        Vm vm,
+        bytes32 _domainSeparator,
+        bytes32 _typeHash,
+        LeXcheXMinter.AuthorityData memory data,
+        uint256 privKey,
+        uint256 tokenId,
+        uint256 deadline
+    ) internal pure returns (bytes memory signature) {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                _typeHash,
+                tokenId,
+                data.uuid,
+                data.owner,
+                keccak256(bytes(data.investorName)),
+                keccak256(bytes(data.investorType)),
+                keccak256(bytes(data.investorJurisdiction)),
+                keccak256(bytes(data.investorContact)),
+                data.mintPrice,
+                data.expiry,
+                data.paymentToken,
+                deadline
+            )
+        );
+        (uint8 v, bytes32 r, bytes32 s) =
+            vm.sign(privKey, keccak256(abi.encodePacked("\x19\x01", _domainSeparator, structHash)));
+        signature = abi.encodePacked(r, s, v);
+    }
 }

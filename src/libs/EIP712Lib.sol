@@ -43,17 +43,14 @@ pragma solidity ^0.8.28;
 
 import {ECDSA} from "openzeppelin-contracts/utils/cryptography/ECDSA.sol";
 import {MessageHashUtils} from "openzeppelin-contracts/utils/cryptography/MessageHashUtils.sol";
+import {SignatureChecker} from "openzeppelin-contracts/utils/cryptography/SignatureChecker.sol";
 
 /// @title EIP712Lib
-/// @notice Shared EIP-712 signature verification. A single helper builds the domain separator, wraps the
-/// caller's `structHash` into the typed-data digest (via OZ MessageHashUtils), recovers the signer and
-/// compares it. Each consumer only computes its own `structHash` and picks its domain name/version. The
-/// domain separator is built here (not via OZ's `EIP712`) because OZ's builder is private and bound to
-/// constructor immutables — unusable from the delegatecalled linked libraries (with per-consumer domain
-/// name and proxy verifyingContract) that verify signatures in this codebase.
+/// @notice Shared EIP-712 signature checks. Each consumer gives its own domain name, version and
+/// `structHash`. The library builds the digest and checks the signer by ECDSA or ERC-1271.
+/// @dev The library builds the domain separator itself. OZ's `EIP712` binds it to constructor immutables,
+/// and the delegatecalled linked libraries here need a per-consumer name and the proxy address.
 library EIP712Lib {
-    using ECDSA for bytes32;
-
     bytes32 constant EIP712_DOMAIN_TYPEHASH = keccak256(
         "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
     );
@@ -64,8 +61,8 @@ library EIP712Lib {
     /// @param verifyingContract Domain verifyingContract (pass `address(this)` from a delegatecalled lib)
     /// @param signer Expected signer address
     /// @param structHash EIP-712 hashStruct of the message the consumer built
-    /// @param signature Signature bytes to recover
-    /// @return success True if the recovered signer matches `signer`
+    /// @param signature Signature bytes
+    /// @return success True if `signer` signed the typed data
     function verifySignature(
         string memory name,
         string memory version,
@@ -74,7 +71,39 @@ library EIP712Lib {
         bytes32 structHash,
         bytes memory signature
     ) internal view returns (bool success) {
-        return hashTypedData(name, version, verifyingContract, structHash).recover(signature) == signer;
+        return isValidSignatureNow(signer, hashTypedData(name, version, verifyingContract, structHash), signature);
+    }
+
+    /// @notice True if `signature` is valid for `signer` over `digest` at this block.
+    /// @dev The code at `signer` selects the check:
+    /// - No code: ECDSA.
+    /// - EIP-7702 delegation (0xef0100): ECDSA, then ERC-1271. The call runs the delegate's code on the
+    ///   account, and that code cannot reject the account's own key.
+    /// - Other code: ERC-1271 only. This includes an account that turned off its ECDSA key under EIP-7851
+    ///   (0xef0101). Its old key fails here with or without EIP-8151.
+    /// Returns false, and does not revert, for a malformed signature or for code without ERC-1271.
+    /// An ERC-1271 answer can change, so a stored signature can fail a later check.
+    function isValidSignatureNow(address signer, bytes32 digest, bytes memory signature)
+        internal
+        view
+        returns (bool)
+    {
+        if (_isEIP7702Delegated(signer)) {
+            (address recovered, ECDSA.RecoverError err,) = ECDSA.tryRecover(digest, signature);
+            if (err == ECDSA.RecoverError.NoError && recovered == signer) return true;
+        }
+        return SignatureChecker.isValidSignatureNow(signer, digest, signature);
+    }
+
+    function _isEIP7702Delegated(address account) private view returns (bool) {
+        return isEIP7702Designator(account.code);
+    }
+
+    /// @notice True if `code` is an EIP-7702 delegation: 0xef0100 followed by the 20-byte delegate address.
+    /// @dev False for the EIP-7851 form, 0xef0101 followed by the delegate address. That account turned off its
+    /// ECDSA key.
+    function isEIP7702Designator(bytes memory code) internal pure returns (bool) {
+        return code.length == 23 && bytes3(code) == 0xef0100;
     }
 
     /// @notice The EIP-712 digest that a signer signs for `structHash` in the given domain.
