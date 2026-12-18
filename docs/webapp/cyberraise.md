@@ -40,7 +40,7 @@ setup** returns you to that step with your other answers kept.
 
 ### Plan the financing first (optional)
 
-Above the two structure choices, **Want help choosing your financing?**
+Below the three structure choices, **Want help choosing your financing?**
 links to **Open my financing plans**. A financing plan (*Your financing
 plan*) is a guided questionnaire in four parts (*Issuer and financing
 direction*, *Existing commitments and token plans*, *Investors and deal
@@ -107,6 +107,10 @@ rounds. Restored drafts must pass the same launch gate. See
 
 ### Choose ticket by ticket or a structured round
 
+* **Upload Your Own Docs** closes a deal on an agreement you already have, as
+  a PDF or DOCX. **Upload & Close** opens cyberSign, where investors sign by
+  email or wallet and can pay in USDC. It needs no template or security
+  class, uses no round escrow and does not mint a LET.
 * **Ticket by Ticket** sells securities to investors one at a time, each on
   its own terms. There is no shared target and no minimum or maximum; each
   ticket is an individually configured deal. It suits privately advertised
@@ -235,21 +239,36 @@ claims**; investors pay nothing, and rejected bids are never charged (see
 ### Manage your rounds
 
 The company's **rounds list** shows its active and closed rounds, each with
-its series, public or private label, structure, progress against target,
-and a flag when EOIs are waiting for you.
+its series, outreach setting, structure and progress against target. For
+the company owner, **Closed deals** also shows "N pending review" when EOIs
+are waiting for you.
 
-Opening a round shows its **management view**: three summary cards (Round,
-Offer, Raised) and, for a founder-approval round, tables of **Pending
-Offers** (EOIs awaiting your decision), **Exploding Offers** (time-limited
-ones), **Completed Offers** (EOIs you have allocated) and **Issued
-Certificates** (the LETs the round has issued), with a checkbox that
-reveals expired and rejected offers. A first-come round needs no review, so
-it shows completed tickets and issued certificates.
+Opening a round shows its **management view**. At the top are the amount
+raised against the target, the time left and the round's terms (offer,
+valuation cap, ticket size, admission). For a founder-approval round, the
+offers that wait for you come next: how many there are and **Review pending
+investments**, then the tables of **Exploding Offers** (time-limited ones)
+and **Pending Offers** (the other EOIs awaiting your decision). Below them
+are **Completed Offers** (EOIs you have allocated) and **Issued LETs** (the
+LETs the round has issued), with a checkbox that reveals expired and
+rejected offers. A first-come round needs no review, so it shows completed
+tickets and issued LETs.
 
-The view also offers **Investor view**, **Edit Pitchdeck** (once you are
-signed in) and, if you allowed early close, **Close Round**. A round that
-has raised nothing can be **hidden**, which removes it from public view
-permanently.
+The row of actions at the top has **Copy investor link**, **Investor view**
+and the **Manage round** menu. The menu holds **Edit Pitchdeck** (once you
+are signed in), **Ask GAIBE** and the drafts and packets for the round. Each
+item shows only when it applies. If you allowed early close, **End
+fundraising** is next to the list of rounds. A round that has raised nothing
+can be **hidden** with **Hide Round**, which removes it from public view
+permanently. On a phone, **End fundraising**, **Hide Round**, **Add a
+minimum** and **Extend end date** are in the **Manage round** menu.
+
+Anyone with the link can open the management view without its controls. On
+this page only the company sees every investor's contact details, the signer
+exports and **Send in cyberSign**. An investor sees their own contact
+details. This controls what the page shows. It does not make the details
+private: an investor who does not turn on encryption records them publicly
+onchain.
 
 A **ticket-by-ticket** round lists its pending and completed tickets, and
 **Set up a Ticket** starts a new individually configured deal, with a
@@ -330,7 +349,7 @@ sends no transaction that would revert.
 
 ### Close a round
 
-**Close Round** is a single transaction. It stops new EOIs at once, and you
+**End fundraising** is a single transaction. It stops new EOIs at once, and you
 can still review and allocate the EOIs already submitted. When a round hits
 its cap, the app prompts you to **initialize the next round**.
 

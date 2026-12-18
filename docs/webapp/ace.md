@@ -72,10 +72,10 @@ a verified investor as an exception. This works on any round that carries
 the non-U.S. condition, including a USDC-denominated Regulation S round.
 
 To find it, open the round from your rounds list so you are on its
-**management view** (the founder console with the Round, Offer and Raised
-summary cards, as opposed to the public investor page), with your owner
-wallet connected. The action bar at the top, the row with **Investor view**
-and **Edit Pitchdeck**, shows **Manage zkPassport Overrides**. On an ACE
+**management view** (the company's page with the amount raised, the round's
+terms and the offers, as opposed to the public investor page), with your
+owner wallet connected. The row of actions at the top, between **Investor
+view** and **Manage round**, shows **Manage zkPassport Overrides**. On an ACE
 round it sits between **Bridge \<token\> to Solana** and **Set up a
 Ticket**.
 
