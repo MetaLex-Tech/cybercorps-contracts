@@ -1,6 +1,6 @@
 # cyberCORPs Protocol Assumptions Register
 
-**Initial review · 18 December 2026 · Governance and capitalization**
+**Initial review 18 December 2026 · revised 19 December 2026 · Governance and capitalization**
 
 Use this register to answer three questions about a feature. What must be true for it to work? Who is responsible if that condition changes? What evidence would show that the condition holds?
 
@@ -59,7 +59,7 @@ Native voting power must be calculable from eligible units at the record date, t
 | Product | Show the voting basis before activation. Refuse an incompatible configuration without changing the existing offchain member schedule. |
 | Protocol | Test 100 units at one vote and 10 units at ten votes. Neither group alone passes a strict majority. A change to a capital account leaves the tally unchanged. |
 
-For the corporate baseline see [§5.4](../notes/plans/corporate-governance-constraints-plan.md#54-voting-rights-and-ballots). [§11](../notes/plans/corporate-governance-constraints-plan.md#11-outside-this-release) defers non-stock rules. This proposal does not expand that release scope.
+For the corporate baseline see [§5.4](../notes/plans/corporate-governance-constraints-plan.md#54-voting-rights-and-written-consents). [§11](../notes/plans/corporate-governance-constraints-plan.md#11-outside-this-release) defers non-stock rules. This proposal does not expand that release scope.
 
 ### GOV-002
 
@@ -135,13 +135,13 @@ Prefer one class-wide ratio and fractional units at supported precision. Confirm
 
 **Abort before rewriting · Invariant · Protocol · Proposed**
 
-Allow an authorized officer to abort under the original split authorization without a new vote until the first certificate rewrite. Make no irreversible economic change earlier. Test failed validation under the lock, discard temporary state and verify unchanged balances. After the first rewrite, permit resumption only. Reconcile this proposal with governed cancellation in §§5.3 and 5.5.
+The original split resolution may authorize an officer or the governing body to abort without a new vote until the first economic write to a certificate or vault. Test failed validation under the lock, discard temporary state and verify unchanged balances. Once rewriting starts, permit resumption only. Verify both boundaries against §§5.3 and 5.5 of the governance plan.
 
 ### OPS-001
 
 **Outstanding arrangements · Operational requirement · Product · Proposed**
 
-Before a split, inventory open transactions and review unsubmitted authorizations with the issuer. A checklist cannot reveal every independently relayable signature. Test a previously signed offer first submitted after a reverse split. Decide whether signatures must bind the denomination epoch and how to treat old signatures. The signature policy remains open.
+Before a split, inventory open transactions and review unsubmitted authorizations with the issuer. A checklist cannot identify every signed instruction. The [proposed split rules](../notes/plans/corporate-governance-constraints-plan.md#53-class-wide-forward-and-reverse-splits) bind offers and officer round authorizations to the intended printers and their denomination epochs, independently of any required factory metadata. Show the affected targets and request fresh signatures after a split. Test first submission after a split, including one changed printer in a multi-printer round, and preserve permitted refunds. Verify legacy compatibility only while all applicable epochs are zero.
 
 ### OPS-002
 
@@ -161,7 +161,7 @@ A registered wallet may communicate a decision reached elsewhere. Review the aut
 
 **Protected approvals · Invariant · Protocol · Proposed**
 
-A designated approver would satisfy only the named requirement for the exact action. Check the policy for amendment or removal of the protection itself. Test an attempt to remove a required investor approval immediately before issuing senior units. Reject an unauthorized waiver.
+A designated approver satisfies only the named requirement for the exact action. Require the investor's consent to weaken or remove an active veto, including changes to the termination terms or certifier. A grant may expressly allow certification that an original termination condition has occurred ([TRUST-005](#trust-005)). Without that provision the certification route is unavailable. Test attempted removal before a senior issuance and verify that every independent approval remains necessary.
 
 ### TRUST-001
 
@@ -187,6 +187,16 @@ If [GOV-007](#gov-007) is approved and enabled, the company relies on the appoin
 
 An issuer may want an agent for record corrections and a separate council for emergency freezes or recovery. Define each optional power, its limits, appointment, removal and succession. The issuer would rely on the appointee's judgment within those limits. Enforce scope through the governing policy. Test a retired agent, a council attempting to raise a cap and an upgrade without company or reference approval. Grant no power by default.
 
+### TRUST-005
+
+**Termination of a protected investor approval · Trust assumption · Pro · Proposed**
+
+Only applies to an issuer that adopts the optional investor veto in [§5.2](../notes/plans/corporate-governance-constraints-plan.md#52-one-approval-process-for-corporate-actions) with an express certification clause. The company relies on the governing body or other authority identified in the original grant to report truthfully that a named condition has occurred. Examples include a qualified IPO, a minimum holding no longer being met or a specified period ending. The contract verifies authority and records the statement. It cannot establish the underlying fact. An incorrect statement can end a right prematurely. An unavailable certifier may leave it in force.
+
+- **Pro** reviews the grant, operative provision, permitted certifier, succession and effective-time terms. Retain the supporting evidence privately.
+- **Product** shows who can certify, what the company is trusting, the effect on pending actions and the recorded outcome. Disclose the procedure for an unavailable certifier or a disputed statement.
+- **Protocol** checks the original grant and current authority, records the grant version, provision reference, certifier, evidence hash and dates onchain, and ends only the named right once. Test unauthorized changes, duplicate certification and pending proposals. Preserve [AUTH-002](#auth-002). This authority is distinct from an officer's confirmation under [TRUST-002](#trust-002) and a meeting result under [TRUST-003](#trust-003).
+
 ## Deployment scope
 
 ### TECH-001
@@ -197,7 +207,7 @@ Identify one authoritative chain and manager for each entity using native govern
 
 ## Evidence and change control
 
-1. **Before a material change**, identify affected IDs and read the current rules, source decisions and audit responses. A PR can say `Relies on GOV-001. Changes CAP-002. Adds no trust assumption.` If a dependency is missing, propose a new ID here. If a rule conflicts with code or adopted terms, flag it to its owner.
+1. **Before a material change**, identify affected IDs and read the current rules, source decisions and audit responses. Add each new material dependency here under a fresh proposed ID in the same change. Update the plan's [alignment table](../notes/plans/corporate-governance-constraints-plan.md#101-protocol-assumptions-register-alignment-pr-233) with the release, owners and any deferred or inapplicable work. Flag conflicts with code or adopted terms to the owner.
 2. **For a decision**, record Proposed, Accepted or Superseded, the accountable person, scope, date, rationale and approval link. Obtain explicit owner approval for changes to accepted assumptions. Keep old IDs and link replacements in both directions. Never reassign an ID. A proposal cannot override an accepted decision.
 3. **For verification**, link the applicable template review, contract and app checks, disclosure and test evidence. Record missing evidence, failures or inapplicability with a reason. Reviewers should challenge omissions and the consequences of failure even for accepted assumptions. Keep actual audit dispositions with their original owners.
 4. **For a release**, pin this register by commit and list the applicable IDs in the release record. Keep source tests, deployment and company activation separate. Recheck affected entries after code, document, policy or deployment changes. Keep company elections and private evidence out of this register.

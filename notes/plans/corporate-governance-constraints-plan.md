@@ -1,6 +1,6 @@
 # cyberCORPs governance and authorized issuance
 
-**Proposed · revised December 18, 2026 · one coordinated release**
+**Proposed · revised December 19, 2026 · one coordinated release**
 
 A company sets limits on the securities it can issue, decides who can change those limits and
 records the approvals for each change. The ledger checks the limits on every increase in units.
@@ -40,8 +40,9 @@ need the owner or counsel.
 
 ## 2. Existing contracts and constraints
 
-Source reviewed on `develop` at `8c179693a37e6a2fa54c0fb2db8f46bb0e5bae75`. The relevant
-contract sources are unchanged from the original review at `2241930`.
+The December 19 review checked the round and factory paths at `b421b464093944dd7b037f024294887c5b88edf8`
+on `develop`. The contract sources are unchanged since the `8c17969` review. New signature formats,
+certification rules and tests below are proposed.
 
 ### 2.1 Starting point
 
@@ -88,7 +89,7 @@ These apply to every activated company. The matching acceptance cases are in §7
 | I6 | Only the company's `GovernanceManager` may execute governed changes under the policy already in force. BorgAuth role changes, role adapters and the deploying factory's retained `OWNER_ROLE` grant no governed powers. |
 | I7 | A split preserves the approved economics, holder records and vault backing. During the rewrite the class is locked and only validated split writes are possible. Mid-split reads never underflow or expose mixed-scale totals for issuance or voting, and zero-raw / zero-claim live lots are not auto-voided. |
 | I8 | Each eligible unit contributes once per required electorate at a closed record date, strictly from unit balances and governed unit/conversion ratios (never capital accounts or fluctuating profit shares; `GOV-001`). One holder can participate in several independent electorates. An empty eligible electorate (`totalEligibleWeight == 0`) never passes a holder requirement. |
-| I9 | Every approval identifies its authority, company, exact action, context, deadline and single use. Changes of governing body or policy invalidate pending approvals. Permitted consent withdrawals reverse weight once and permanently block replay (`GOV-008`). Offchain-signed unit/price authorizations bind `splitEpoch` (`OPS-001`). |
+| I9 | Every approval identifies its authority, company, exact action, context, deadline and single use. Changes of governing body or policy invalidate pending approvals. Permitted consent withdrawals reverse weight once and permanently block replay (`GOV-008`). Signed offers and round authorizations bind the affected printer identities and their split epochs (`OPS-001`). |
 | I10 | Existing v5 companies can leave the feature inactive. Installation preserves their operations and storage. A partial backfill cannot authorize issuance under the new rules or supply a voting snapshot. |
 | I11 | Activation requires company authorization and incoming board acceptance. Every upgrade retains both company authorization and the applicable published reference check. |
 
@@ -129,11 +130,12 @@ amendments. An empty electorate never counts as unanimous approval.
 [`deployCyberCorpAndCreateRound`](../../src/CyberCorpFactory.sol#L418)) and
 [PumpCorpFactory](../../src/PumpCorpFactory.sol#L364) (`deployCyberCorpAndCreateOffer`, currently
 WIP/unused, and [`deployCyberCorpAndCreateRoundFor`](../../src/PumpCorpFactory.sol#L459)) can
-combine formation with an offer or round. Bind the governed formation config hash into a new
-`RoundSupplementalData` EIP-712 type for formation-with-round paths so parameters cannot be
-substituted or squatted. Complete the required setup and acceptance before the first obligation in
-the same transaction, or defer that operation while the company is pending. Start tracking balances,
-commitments and voting checkpoints at the first relevant event.
+combine formation with an offer or round. The new `RoundSupplementalData` EIP-712 type binds
+the governed formation configuration and ordered printer creation terms. The officer separately
+authorizes the round in `EscrowedSignatureData`. Require both signatures to agree on the intended
+issuance (§5.3). Complete setup and acceptance before the first obligation in the same transaction,
+or defer that operation while the company is pending. Start tracking balances, commitments and
+voting checkpoints at the first relevant event.
 
 ### 4.2 Existing v5 companies
 
@@ -207,7 +209,7 @@ flowchart TD
 
 | Component | Responsibility |
 | --- | --- |
-| `CyberCorp` | Store `governingBody` (board, LLC manager or general partner), `pendingGoverningBody`, `capitalizationManager`, `governanceManager` and activation state in a new ERC-7201 namespace (`GOV-002`). |
+| `CyberCorp` | Store `governingBody` (board, LLC manager or general partner), `pendingGoverningBody`, `capitalizationManager`, `governanceManager` and activation state in a new ERC-7201 namespace (`GOV-005`, `AUTH-001`). |
 | `CapitalizationManager` | Own the legal groupings used for enforcement, both charter-level cap books, lot and vault totals, issuance reservations, conversion ratios and split state. |
 | `GovernanceManager` | Own policy, execution modes, voting ratios, historical checkpoints, proposals, written consents (and permitted withdrawals), governing-body approvals, nonces and execution. |
 | `IssuanceManager` and LET | Preserve the existing register, printer IDs, class metadata, custody, legal ownership, holder accounting and scrip vault. Notify the managers of authoritative changes. |
@@ -398,8 +400,8 @@ flowchart TD
 1. **Propose.** Check policy-defined proposer eligibility and assign a unique proposal ID. Bind the
    exact action, affected scopes, policy version, record date, election rules, thresholds,
    `allowWithdrawal` / finality settings, execution mode, supporting document hash, consent close
-   and execution deadline. Written consent is the sole native holder procedure for v1 (`GOV-008`);
-   direct holder calls and relayed EIP-712 signatures are two delivery rails for the same consent.
+   and execution deadline. Written consent is the sole native holder procedure for v1 (`GOV-003`).
+   Direct holder calls and relayed EIP-712 signatures are two delivery rails for the same consent.
    Define cancellation rules per policy (e.g., proposer or governing-body cancellation before close,
    or governing-body cancellation of an unexecuted `OfficerConfirmed` action if an offchain filing is
    rejected); an outgoing governing body may never cancel a holder governing-body replacement
@@ -443,27 +445,53 @@ Check role authority at use and holder eligibility at the record date. Governing
 authority or policy rotation advances the epoch in constant time. A rule amendment uses the old
 rules to pass. It cannot change a historical tally.
 
-**Optional v1 / v1.1 governance extensions (not in core v1 unless explicitly opted in):**
-- **Designated investor veto (optional for v1 if launch customers require it, otherwise v1.1;
-  `AUTH-002`).** Add an optional `designatedApprover` address requirement on specified policies,
-  paired with a meta-rule that weakening or removing that policy requires consent from the same
-  `designatedApprover` (so the protection cannot be amended away immediately before the action).
-- **Optional meeting-result certifier (deferred to v1.1 by default; narrow D9 exception; `GOV-007`,
-  `TRUST-003`).** If later enabled as an opt-in module, a company may appoint a secretary,
-  inspector, counsel or Safe to certify a meeting result (identifying company, exact proposal,
-  result, meeting date and supporting record hash, single-use per requirement, leaving all other
-  requirements intact). Required guardrails if ever shipped: off by default; procedure fixed at
-  proposal creation so a failed consent solicitation cannot switch to certification; native approval
-  under existing rules to appoint, replace or expand the certifier (it can never certify its own
-  powers); hard-forbid using the certifier for governing-body replacement or certifier changes (to
-  prevent contested-election abuse by an outgoing board); and if permanent renunciation is offered,
-  ensure neither upgrades nor recovery can restore it.
+#### Designated investor veto and termination (`AUTH-002`, `TRUST-005`)
+
+Optional for v1 only if launch customers require it, otherwise v1.1. A grant names the
+`designatedApprover` and the actions it protects. The investor must consent to weakening or
+removing an active protection, including changes to the termination terms, certifier or succession
+rule. The governing body has no general power to revoke it.
+
+The original grant may expressly authorize the governing body or another named authority to
+certify that a specified condition has occurred. Examples include a qualified IPO, holdings
+falling below an agreed minimum or an agreed period ending. Identify the operative provision,
+the certifier and whether authority follows an office or stays with a named address. Without
+that original authorization, the certification route is unavailable.
+
+1. The certifier identifies the company, active grant ID and version, applicable provision,
+   occurrence date and supporting evidence hash. Check the certifier's authority at use under
+   the original grant. Apply I9 to any relayed certification.
+2. `GovernanceManager` records the certification onchain and emits `VetoTerminationCertified`
+   with those details, the acting certifier and the recording time. End only that grant, once,
+   without further investor consent. Preserve its history and every other required approval.
+3. **Proposed timing rule for owner review.** Apply the change prospectively when recorded.
+   Version the affected policy and invalidate its unexecuted proposals under I9. Require a
+   fresh proposal under the new rules. Never retroactively turn a missing consent into approval
+   or change an executed action.
+
+The company trusts the certifier to report the event accurately. The contract checks authority
+and scope. It does not determine whether an IPO qualified or a holding condition was met.
+A false or missing certification can end protection incorrectly or leave it in place. Record
+this dependency under [TRUST-005](../../specs/protocol-assumptions.md#trust-005). This narrow
+power supplies no meeting result, holder consent or authority to approve the underlying action.
+
+#### Meeting-result certification
+
+Deferred to v1.1 by default. This would require the narrow D9 exception (`GOV-007`, `TRUST-003`).
+If enabled, a company may appoint a secretary, inspector, counsel or Safe to certify a meeting
+result. Bind the company, exact proposal, result, meeting date and supporting record hash.
+Allow one use per requirement and preserve every independent approval.
+
+Keep this option off by default and fix the procedure at proposal creation. A failed consent
+solicitation cannot switch to certification. Require native approval under the existing rules to
+appoint, replace or expand the certifier. Exclude governing-body replacement and certifier changes
+from certification. If permanent renunciation is offered, upgrades and recovery must preserve it.
 
 ### 5.3 Class-wide forward and reverse splits
 
 Split every printer in one legal class by the approved factor `n/d` with positive, unequal
 integers. The approved action fixes the ratio, effective scope, exact resulting cap declarations
-and one release-wide treatment of fractions (D6 / `CAP-004`). Splits do not automatically increase
+and one release-wide treatment of fractions (D6 / `CAP-003`). Splits do not automatically increase
 authorization; a split that also amends authorized units is a compound action under §5.2 (`GOV-006`).
 
 ```mermaid
@@ -500,7 +528,7 @@ flowchart TD
    / `processTransfer`, since custody moves bypass `_setLegalOwner`). Pin printer enumeration,
    supply, timestamps, pool assets, vault epoch, loss index and scale. Mark all related reads
    `splitInProgress`. Prevent new proposals on affected groups during the lock.
-3. **Validate before writing & officer abort (`CAP-003`).** Walk all printers and lots with bounded
+3. **Validate before writing & officer abort (`CAP-004`).** Walk all printers and lots with bounded
    cursors. Calculate each projected raw balance, vault position, holder fraction, conversion rate
    and class and series total. Check precision, redemption solvency, cap room and representable
    arithmetic. Lock dependencies for the duration. Because the class lock prevents creating a new
@@ -517,7 +545,7 @@ flowchart TD
    denomination. A live lot is empty only if raw units and its surviving vault claim are both zero;
    **never auto-void 0-raw / 0-claim live lots during `processSplitBatch`** (doing so blocks
    self-redemption without recertification approval, per `AuditEconomicsScripVoid.t.sol`).
-5. **Finalize & offchain signature epoch binding (`OPS-001`).** Bound work across printers as well
+5. **Finalize and check stored authorizations (`OPS-001`).** Bound work across printers as well
    as lots. Reconcile every cursor and projected total before a single activation switches the class
    to the completed balances, caps, rates, vault epoch and voting checkpoints. Record the ratio,
    policy, approval, start and end in `ClassSplitRecord` (avoiding collision with
@@ -527,21 +555,56 @@ flowchart TD
    (including `RoundType.FCFS` auto-allocate), `allocate`, `setCommitments` and `markMinimumMet`
    while preserving `reject` and `recallEOI`; on `DealManager`, gate `signDealAndPay`,
    `signAndFinalizeDeal` and `finalizeDeal` while preserving void and refund paths.
-   **Offchain-signed authorizations (`PostOfferAuth` and `RoundSupplementalData`):** A creation-epoch
-   check alone does **not** catch a relayed `PostOfferAuth` signed before a 1-for-10 reverse split
-   and first submitted onchain afterward (it would be stamped with the new epoch at submission and
-   sell 10× the intended value). Add `splitEpoch` to a new v2 EIP-712 `PostOfferAuth` (checked
-   against `currentSplitEpoch(printer)`) and **reject legacy epoch-less `PostOfferAuth` signatures
-   whenever `currentSplitEpoch(printer) > 0`**; apply the same epoch check to `RoundSupplementalData`
-   and any other offchain-signed unit/price authorization. Pre-upgrade epoch-zero records and legacy
-   signatures remain valid until the affected printer's first split, at which point all legacy
-   pre-split signatures invalidate in O(1). Display-only `ShareExtensionLogic.recordStockSplit`
-   synchronization operates only on V3 `ShareCertDataLayer` payloads, rescales `authorizedShares`
-   automatically, shifts both `originalIssuePrice` and `conversionPrice` together (breaking
-   asymmetric splits), uses unchecked multiplication and rejects `authorizedShares == 0`; decouple
-   or update display sync so it never governs enforcement or blocks completion.
 
-**Vault, fractional-unit and conversion rules (`CAP-004`).** Allow fractional units in 18-decimal
+#### Authorizations signed before a split (`OPS-001`)
+
+A signature can first reach the chain after a split. Verify the signed denomination at submission
+before creating a record. Stamping the record with the current epoch alone loses the signer's
+original intent. Keep the later lifecycle checks in step 5 as a separate requirement.
+
+| Signed message | Purpose and required v2 coverage |
+| --- | --- |
+| `PostOfferAuth` | Bind the offer's printer and `splitEpoch`. Check both against the printer and `currentSplitEpoch(printer)` when posting the signed offer. |
+| `RoundSupplementalData` | The [formation factory](../../src/CyberCorpFactory.sol#L461) verifies deployment metadata. Bind the formation configuration and ordered issuance targets on both supported factory paths (§4.1). |
+| `EscrowedSignatureData` | The [round manager](../../src/RoundManager.sol#L268) separately verifies the officer's round authorization. Bind the round economics and ordered targets in this signature, including when an existing company uses no factory signature. |
+
+**Existing printers.** For `createRoundWithPrinters` and `createRoundWithPrintersAndMinimum`,
+the officer signs a versioned commitment to the exact ordered list of `(printer, splitEpoch)`
+pairs. Order matters because terms are indexed by printer. Validate that same list against the
+actual inputs, registered printers, issuing company and each `currentSplitEpoch(printer)` in
+[`RoundManager._validateRound`](../../src/RoundManager.sol#L268) before accepting the round.
+A mismatch on any one printer rejects the whole authorization. A printer count or an epoch
+without its printer cannot identify the authorized targets.
+
+**New printers.** For `createRound` and `createRoundWithMinimum`, [printers are created during
+round setup](../../src/storage/RoundManagerStorage.sol#L218). Bind their ordered creation data,
+intended class and series, applicable denomination epochs and deterministic deployment identities
+in the officer authorization. Verify the resulting addresses and assignments before completing
+creation. Where a factory signature is also required, verify the same ordered targets in both
+messages. Track the class denomination epoch alongside the printer epochs at finalization.
+Initialize a new printer from its class's current epoch, including when that class has already split.
+
+**Verification across the round's lifetime.** Version the officer's EIP-712 type and preserve the
+original signed target commitment and message version with the round. Keep the officer check at
+creation. Use the signed values consistently for [escrow attestations](../../src/storage/RoundManagerStorage.sol#L932),
+`_escrowedStructHash` and [signed end-time restoration](../../src/storage/RoundManagerStorage.sol#L678).
+Reconstruct the original signed message even when the operational end time changes. Check live
+epochs separately before unit-sensitive operations. Preserve the scope of the standing round
+authorization and the audit dispositions for MTLX1-24 and MTLX1-26 in §8.
+
+**Compatibility.** Keep the original v5 verification path for existing records and signatures
+without epoch fields only while every relevant target remains at epoch zero. After any affected
+target splits, require a fresh authorization for the current denomination. Reject a stale v2
+signature even on first submission. Preserve rejection, recall, cancellation and refund rights.
+Invalidate by comparing epochs without scanning outstanding signatures. Keep the new formation
+configuration requirement in §4.1 for governed deployments.
+
+**Display updates.** `ShareExtensionLogic.recordStockSplit` operates only on V3 `ShareCertDataLayer`
+payloads. It automatically rescales `authorizedShares`, shifts both `originalIssuePrice` and
+`conversionPrice` together, uses unchecked multiplication and rejects `authorizedShares == 0`.
+Keep display updates separate from enforcement and completion, including for asymmetric splits.
+
+**Vault, fractional-unit and conversion rules (`CAP-003`).** Allow fractional units in 18-decimal
 wad precision wherever governing documents and precision permit (one supported treatment for launch,
 confirming lot-vs-holder aggregation and sub-wei residual handling under D6). Use full-precision
 `Math.mulDiv` arithmetic, cancel common factors before multiplication and reduce rational rates
@@ -576,15 +639,17 @@ The voting calculation uses the resulting effective conversion terms at the reco
 
 ### 5.4 Voting rights and written consents
 
-Native holder voting in v1 uses **written consents only** (`GOV-008`) — delivered either by direct
-holder transaction or relayed EIP-712 signature — and derives voting power strictly from **eligible
-shares or units** (`GOV-001`). Capital accounts, contributions or fluctuating profit shares never
-independently determine onchain voting weight. LLCs or partnerships requiring one vote per admitted
-member can separate economic and governance units by issuing one nontransferable governance unit
-per admitted voting member (issued on admission and cancelled on cessation), so an assignee of
-economic rights does not automatically gain a vote. Webapp and counsel handle jurisdiction-specific
-notice, delivery and calendar rules; contracts enforce the exact resolution, record date,
-eligibility, weights, thresholds, deadlines, withdrawal rules and double-counting protection.
+Native holder voting in v1 uses **written consents only** (`GOV-003`). Direct holder transactions
+and relayed EIP-712 signatures deliver the same consent. Eligible shares or units determine
+voting power (`GOV-001`). Capital accounts, contributions and fluctuating profit shares cannot
+independently determine weight.
+
+Where the instruments require one vote per admitted member, a distinct nontransferable governance
+unit can carry that vote (`GOV-002`). Verify admission before issuance, prevent duplicate units and
+cancel the unit on cessation. An assignment of economic rights alone does not admit the assignee
+(`OWN-001`). Pro reviews the governing terms. Product handles jurisdiction-specific notices, delivery
+and calendars (`GOV-009`). Contracts enforce the configured resolution, record date, eligibility,
+weights, thresholds, deadlines, withdrawal and finality (`GOV-008`) and prevent double counting.
 
 Use three familiar voting arrangements. A **series vote** selects one legal series. A **class
 vote** includes every eligible series and direct holding in that class. A **combined as-converted
@@ -624,7 +689,7 @@ unsupported precision instead of silently changing the ratio. Compare fractions 
 majority is greater than half, a two-thirds threshold may require at least two thirds, and unanimity
 requires the full eligible amount. Reject an empty eligible denominator (`totalEligibleWeight == 0`
 cannot pass any holder requirement, including unanimity). No independent quorum, proxy machinery or
-votes-cast denominator is introduced in this release (`GOV-005`). Abstentions and unreturned
+votes-cast denominator is introduced in this release (`GOV-004`). Abstentions and unreturned
 consents supply no affirmative weight and do not reduce the denominator.
 
 **Record date.** Checkpoint legal-owner balances and total eligible units per printer using
@@ -661,7 +726,7 @@ configuration and display. An extension update alone cannot alter effective voti
 ### 5.5 Governing body, holders and authority
 
 Store a nonzero `governingBody` address on `CyberCorp` representing the address authorized to act
-for the company's governing body — a board of directors, LLC manager or general partner (`GOV-002`).
+for the company's governing body — a board of directors, LLC manager or general partner (`GOV-005`, `AUTH-001`).
 A Safe, EOA or compatible executor can accept the appointment. Replacing a Safe signer and
 replacing a director/manager are distinct legal acts; operational documentation and company
 procedures must specify how the two stay in sync. While v1 requires a nonzero `governingBody` with
@@ -692,7 +757,7 @@ transfer exemptions for the retiring `DealManager`. Reject detachment or an unve
 Neither a BorgAuth role change, a role adapter nor the deploying factory's retained `OWNER_ROLE`
 (99) independently authorizes those operations.
 
-**Deferred operational roles (v1.1; `AUTH-002`, `TRUST-004`).** Specialized transfer-agent
+**Deferred operational roles (v1.1, `TRUST-004`).** Specialized transfer-agent
 record-administration roles and narrowly scoped security-council emergency powers (such as freeze
 or recovery) are deferred to v1.1 to keep v1's privileged-role threat model and EIP-170 footprint
 contained. Preserve clean extension points in `GovernanceManager` and storage namespaces so future
@@ -728,8 +793,9 @@ The examples below are required future tests. No implementation results are clai
 
 - **I10–I11.** Exercise plain formation, formation with an offer and formation with a round across
   `CyberCorpFactory` and `PumpCorpFactory`. Verify `FactoryDeploymentLib.requireNamespaces`,
-  formation-config salt binding and the updated `RoundSupplementalData` EIP-712 digest (rejecting
-  substituted governance parameters). Refuse incomplete setup, an incorrect incoming board and an
+  formation-config salt binding and both v2 signatures (`RoundSupplementalData` and
+  `EscrowedSignatureData`). Reject changed governance parameters or disagreement on issuance
+  targets. Refuse incomplete setup, an incorrect incoming board and an
   initial issuance above its approved limit. Verify founder issuance once, prove the deploying
   factory's retained BorgAuth `OWNER_ROLE` (99) cannot invoke governed operations, and verify the
   first stockholder's vote without a later transfer.
@@ -813,6 +879,14 @@ The examples below are required future tests. No implementation results are clai
   passing proposals, expired and zero deadlines, changed action, voter, company, chain, document or
   requirement, cancellation and a second execution. Reject either missing company approval or a
   non-reference implementation for every upgrade.
+- **If designated vetoes ship (`AUTH-002`, `TRUST-005`).** Verify investor consent is required to
+  remove or weaken an active veto or change its conditions or certifier. Reject certification
+  without an express grant, by an unauthorized or superseded actor, against another grant,
+  version, company or provision, or a second time. Test fixed-address and office-based succession.
+  Accept a valid certification without a second investor signature. Verify the onchain record,
+  provision reference, evidence hash and timestamps. Only the named veto ends. Under the proposed
+  timing rule, an affected pending or finalized but unexecuted proposal must be resubmitted.
+  Unrelated approvals and executed actions remain intact. Certification alone cannot pass a vote.
 - Run a full action. A governing body approves a cap increase, the combined consent passes, and the
   required class consent fails. The cap stays unchanged. In a new successful proposal, execute once
   under `OfficerConfirmed` and issue up to the new limit. Exercise holder governing-body replacement
@@ -825,9 +899,9 @@ The examples below are required future tests. No implementation results are clai
   must finish with 160 outstanding even though batch one would otherwise produce a mixed total of
   120. Resume after each batch. Test officer/governing-body `abortSplit` before the first rewrite
   (without a new proposal, cleaning temporary state, lifting the lock and leaving balances and
-  vaults untouched; `CAP-003`) and refusal of `abortSplit` afterward. Bound validation, execution
+  vaults untouched; `CAP-004`) and refusal of `abortSplit` afterward. Bound validation, execution
   and finalization across lots and printers.
-- Test a 1/10 reverse split under the wad-precision fractional rule (`CAP-004`), including two
+- Test a 1/10 reverse split under the wad-precision fractional rule (`CAP-003`), including two
   five-unit lots held by one owner and unrepresentable-result refusal during validation. Cover a
   vault with `lossScale > 0` across multi-batch rewrites (proving zero `_vaultSharesOf` underflow
   mid-split and post-split via `capturedEpoch + 1` staging), stale-epoch `maxUnitsRepresented`
@@ -846,12 +920,24 @@ The examples below are required future tests. No implementation results are clai
   primary escrows (including an `expiry == 0` deal, proving `beginSplit` reverts even when
   `totalUnitsReserved == 0`). After split, verify stale `splitEpoch` blocks `RoundManager`
   `submitEOI` (including `FCFS`), `allocate`, `setCommitments` and `markMinimumMet`, blocks
-  `DealManager` `signDealAndPay`, `signAndFinalizeDeal` and `finalizeDeal`, and **rejects pre-split
-  relayed `PostOfferAuth` (both legacy epoch-less and v2 `splitEpoch`-bound) and
-  `RoundSupplementalData` signatures submitted post-split (`OPS-001`)**, while preserving epoch-0
-  legacy compatibility before the first split and preserving valid exits, `reject`, `recallEOI` and
-  void/refund paths. Missing optional display sections or legacy V1/V2 extension payloads cannot
-  block completion.
+  `DealManager` `signDealAndPay`, `signAndFinalizeDeal` and `finalizeDeal`. Preserve `reject`,
+  `recallEOI`, void and refund paths. Missing optional display sections or legacy V1/V2 extension
+  payloads cannot block completion.
+- **First submission after a split (`OPS-001`).** Sign at epoch zero and submit only after a
+  1-for-10 reverse split. Reject stale `PostOfferAuth` and officer `EscrowedSignatureData`,
+  both legacy and v2. On paths requiring `RoundSupplementalData`, reject either stale signature
+  even when the other is current. Verify legacy compatibility on eligible v5 paths before a first
+  split. A fresh current-epoch authorization succeeds. A split outside the affected scope has no effect.
+- **Existing-company rounds.** Exercise `createRoundWithPrinters` and
+  `createRoundWithPrintersAndMinimum` without factory metadata. Test one printer and multiple
+  printers. Reject a changed address, reordering, an omitted or added printer and a split on
+  only the second printer. Keep all economics constant. A refusal must leave no new round or
+  reservation. The matching current list succeeds.
+- **New printers and subsequent verification.** Test `createRound` and `createRoundWithMinimum`
+  with correct and changed ordered creation terms, predicted identities and class epochs.
+  Test both formation factories separately. Rounds using legacy and v2 messages must retain their original
+  signature verification across end-time changes, restoration, EOI submission and allocation.
+  After a split, successful reconstruction of an old digest cannot authorize stale issuance.
 - Verify cap, voting and split views agree across the contracts, renderer, webapp and indexer
   before and after activation. Preserve the existing LET footer and historical certificate data.
 - Check EIP-170 size for every implementation and linked library, storage compatibility, gas
@@ -880,7 +966,7 @@ No prior report covers the complete proposed release. Acknowledged findings rema
 | Hexens MTLX1-4 revocation, MTLX1-8 holding periods, MTLX1-28 partly paid balances | Low, Medium, Low respectively, all Acknowledged | Preserve existing cancellation semantics, timestamps and extension data. Do not claim to resolve economic limitations. |
 | Hexens MTLX1-40 stale endorsements, MTLX1-31 mint callback | Medium Fixed (`9b28b1b`), Low Fixed (`9f42758`, partial in current source) | Preserve legal-owner updates. Note `9f42758` reordered only `safeMintAndAssign`; `safeMint` and `safeMintFromAndAssign` still run `_safeMint` first and must be reordered in this release (§5.1). |
 | Hexens MTLX1-30 claimable agreement IDs, MTLX1-39 standalone signature squatting, MTLX1-37 delegate replay | Low Acknowledged / Medium Acknowledged (both closed in code `9200d689`, not yet deployed), Low Fixed (`3467086`) | Bind proposal/consent identifiers, creator/voter, domain, nonce and expiry under the attestation binding guideline (§5.2). |
-| Hexens MTLX1-26 round authorization, MTLX1-24 investor terms | Low Fixed (`8693348`), Low Acknowledged | Keep existing round validation and bind full terms (and formation config) for new approvals. |
+| Hexens MTLX1-26 round authorization, MTLX1-24 investor terms | Low Fixed (`8693348`), Low Acknowledged | Preserve separate factory and officer verification. Binding printers and epochs does not resolve the acknowledged agreement-body limitation. |
 | Hexens MTLX1-17 stale approvals, MTLX1-21 allocation failure | Medium and Low Acknowledged | Preserve met-round settlement and refund restrictions. Validate new approvals at use. |
 | Hexens MTLX1-14 owner handover, MTLX1-20 authority rotation, MTLX1-19 setter events | Low Acknowledged, Low Fixed (`b381240`), Informational Fixed (`a2aa57b`) | Retire prior board authority on acceptance, invalidate prior approvals and emit old and new settings. |
 | Hexens MTLX1-15 metadata escaping, MTLX1-10 date rendering | Low Fixed (`5293a32`, `a4f7223`), Informational Fixed (`8d0fcd2`) | Preserve JSON/SVG escaping and date rendering when exposing governed cap, voting and split metadata. |
@@ -927,45 +1013,66 @@ reflect owner direction. Policy examples remain proposals for company and counse
 | D2 | Support multiple legal classes per type from formation. | Confirm default mappings for existing printers. |
 | D3 | Configure new companies at formation. Existing v5 companies opt in. | Confirm initial founder authority and board acceptance flows. |
 | D4 | Pending primary certificates consume capacity and carry no votes. | Confirm treatment of binding commitments and issuance evidence. |
-| D5 | Company policies select governing-body and holder requirements, execution mode (`OPS-002`), consent withdrawal (`GOV-008`) and compound-action union (`GOV-006`) by action. | Confirm defaults, proposer eligibility, cancellation rules, protected matters, whether optional designated investor veto (`AUTH-002`) ships in v1 or v1.1, officer-management scope and administrative approval rules. |
-| D6 | Allow 18-decimal fractional units wherever documents and precision permit (`CAP-004`) as the single launch split treatment, with officer/governing-body `abortSplit` before first rewrite (`CAP-003`). | Owner and counsel confirm lot-vs-holder aggregation and sub-wei residual handling while preserving wei-precision scrip-pool solvency. |
+| D5 | Apply the active policy, execution mode (`OPS-002`), consent withdrawal and finality (`GOV-008`) and cumulative approvals (`GOV-006`). | Confirm defaults, proposer eligibility, cancellation, protected matters, officer management and administrative approvals. Decide whether to promote the optional veto to v1 and confirm termination timing, certifier succession and disclosure (`AUTH-002`, `TRUST-005`). |
+| D6 | Use 18-decimal fractional units where permitted (`CAP-003`). Allow an authorized officer or governing body to abort before the first economic write (`CAP-004`). | Owner and counsel confirm aggregation by lot or holder and sub-wei residuals while preserving scrip solvency. |
 | D7 | Split whole classes together. | Series-only splits deferred. |
 | D8 | Proposed default excludes scrip from casting votes. | Confirm denominator treatment and charter-specific eligibility. |
-| D9 | Native v1 uses written consents only (`GOV-008`); retire the interim board-attestation bridge. | Confirm whether the narrow optional meeting-result certifier (`GOV-007`, `TRUST-003`) stays deferred to v1.1 or ships opt-in with governing-body-replacement exclusion and upgrade-proof renunciation. |
-| D10 | Support a Safe, EOA or compatible executor as entity-neutral `governingBody` (board, LLC manager or general partner) with two-step acceptance (`GOV-002`, `GOV-005`). | Confirm company-specific restrictions and document operational sync between Safe signer rotation and legal director/manager replacement. |
+| D9 | Native v1 uses written consents only (`GOV-003`). Retire the interim board-attestation bridge. | Confirm whether the narrow optional meeting-result certifier (`GOV-007`, `TRUST-003`) stays deferred to v1.1 or ships opt-in with governing-body-replacement exclusion and upgrade-proof renunciation. |
+| D10 | Support a Safe, EOA or compatible executor as entity-neutral `governingBody` (board, LLC manager or general partner) with two-step acceptance (`GOV-005`, `AUTH-001`). | Confirm company-specific restrictions and document operational sync between Safe signer rotation and legal director/manager replacement. |
 | D11 | Configurable class ratios, series inheritance and overrides, including fractional and matter-specific votes, strictly unit-based (`GOV-001`). | Confirm precision, rounding and supported voting contexts. |
 | D12 | Support compatible v5.x upgrades only. | Pin builds and factory addresses, decide handling for printers bound to a historical `IssuanceManager` and demonstrate both entry paths on the target networks. |
 | D13 | Two company proxies, `CapitalizationManager` and `GovernanceManager`. | Confirm compiled sizes and linked libraries. |
 
 ### 10.1 Protocol Assumptions Register alignment (PR #233)
 
-Cross-reference between the proposed Protocol Assumptions Register (PR #233) and this plan. Each
-assumption is classified by where it is enforced; owner acceptance and release evidence are tracked
-separately in the register.
+The [canonical register](../../specs/protocol-assumptions.md) owns the rules, proposed owners and
+review status. This table covers the 25 entries introduced by PR #233 and proposed `TRUST-005`.
+It assigns work across Labs Protocol, Labs Product and MetaLeX Pro. Release labels describe intended
+scope. They do not establish acceptance, deployment or company adoption.
 
-| Assumption IDs | Scope in this plan | Enforcement split |
-| --- | --- | --- |
-| `OPS-002`, `TRUST-002` | **v1 contracts** (§5.2, §7.3) | Contracts enforce `Immediate`, `Timelock` and `OfficerConfirmed` execution modes (keeping governing-body replacement `Immediate`). Trust boundary: officer confirms offchain filing effectiveness; webapp/counsel track filings. |
-| `OPS-001` | **v1 contracts** (§5.3, §7.4) | Contracts bind `splitEpoch` into v2 `PostOfferAuth` and `RoundSupplementalData` and reject legacy epoch-less signatures once `splitEpoch > 0`. Webapp adds pre-split checklists and warnings. |
-| `CAP-003`, `CAP-004` | **v1 contracts** (§5.3, §7.4, D6) | Contracts allow officer/governing-body `abortSplit` strictly before the first economic write and support wad-precision fractional split outputs with pre-write validation and scrip solvency checks. |
-| `GOV-008` | **v1 contracts** (§5.2, §5.4, §7.3) | Contracts support written consents only (direct + EIP-712 relay) and policy-fixed pre-finality withdrawal with replay burn. Webapp/counsel handle notices, delivery instructions and statutory calendars. |
-| `GOV-006` | **v1 contracts** (§5.2, §7.3) | Contracts enforce the deduplicated union of applicable policies on explicit compound actions (such as split + cap) while leaving mechanical conversion adjustments automatic. |
-| `GOV-001`, `GOV-002`, `GOV-005` | **v1 contracts & framing** (§5.4–§5.5, §7.3, §11) | Contracts enforce strictly unit-based voting and entity-neutral `governingBody` naming, with no proxy or meeting-quorum machinery. Legal/webapp confirm entity documents express voting power in units and sync Safe signers with director/manager changes. Member-managed LLCs (`governingBody == 0`) remain in §11. |
-| `AUTH-002` (investor veto) | **Optional v1 / v1.1** (§5.2, §11) | Small policy primitive (`designatedApprover` + amendment lock); include in v1 only if launch customers require it, otherwise v1.1. |
-| `GOV-007`, `TRUST-003` | **Optional / deferred to v1.1** (§5.2, D9, §11) | Opt-in meeting-result certifier oracle deferred to v1.1 by default to preserve an oracle-free v1 trust model; if ever enabled, requires off-by-default opt-in, fixed-at-creation procedure, native appointment, no self-certification, hard exclusion from governing-body replacement and upgrade-proof renunciation. |
-| `AUTH-002` (transfer agent, security council), `TRUST-004` | **Deferred to v1.1** (§5.5, §11) | Avoids expanding privileged-role threat surface and EIP-170 pressure in v1; preserve extension points under I6 without general overrides. |
-| `CAP-002` | **Deferred to v1.1** (§5.1, §11) | v1 enforces charter-level caps only; standing board issuance mandates (allotment, expiry, minimum price) deferred to a v1.1 module. |
+For every new material assumption, add a proposed ID in the register and a matching row here in the
+same change. Keep deferred items visible. When a rule does not apply to a particular company,
+record why in its review. Keep private facts and evidence out of this table.
+
+| Assumption | Release and scope | Labs Protocol · contracts | Labs Product · webapp and operations | Pro · documents and advice |
+| --- | --- | --- | --- | --- |
+| [ENT-001](../../specs/protocol-assumptions.md#ent-001) Unit-based interests | v1 eligibility · §5.4 | Accept supported unit balances. No legal-form determination. | Screen for unit-based interests before enabling governance. | Confirm the instruments express interests in units. |
+| [OWN-001](../../specs/protocol-assumptions.md#own-001) Membership and economic title | v1 prerequisite · §5.4 | Count the configured eligible register at cutoff. | Reconcile admissions, cessations and economic-only assignments. | Identify the definitive register and admission requirements. |
+| [DOC-001](../../specs/protocol-assumptions.md#doc-001) Governing documents | v1 prerequisite · §4 | Enforce agreed configuration. Document hashes carry no approval. | Record versions and flag unresolved discrepancies before activation. | Compare authority, thresholds, effective dates and procedures with the instruments. |
+| [GOV-001](../../specs/protocol-assumptions.md#gov-001) Unit-based voting | v1 · §5.4 | Derive weight from units, voting ratios and applicable conversion. | Preview the basis and flag unsupported arrangements. | Verify rights can be expressed in units. |
+| [GOV-002](../../specs/protocol-assumptions.md#gov-002) Separate governance units | v1 where applicable · §5.4 | Use a distinct nontransferable unit for equal member voting. | Reconcile one unit per admitted voter and remove it on cessation. | Confirm the separation of governance and economic rights. |
+| [GOV-003](../../specs/protocol-assumptions.md#gov-003) Native written consents | v1 · §§5.2, 5.4 | Count direct and relayed deliveries once per holder and requirement. | Use one consent record for both methods. | Confirm the permitted delivery methods. |
+| [GOV-004](../../specs/protocol-assumptions.md#gov-004) Outstanding denominator | v1 · §5.4, D8 | Use outstanding eligible voting power or specified units. Reject an empty group. | Show the denominator, exclusions and threshold. | Confirm weighting and scrip treatment. |
+| [GOV-005](../../specs/protocol-assumptions.md#gov-005) One representative per body | v1 · §5.5, D10 | Require one nonzero representative and two-step acceptance. | Track the designated address and changes. | Confirm who may speak for the body. No-body configurations are deferred. |
+| [GOV-006](../../specs/protocol-assumptions.md#gov-006) Cumulative approvals | v1 · §5.2 | Apply all distinct requirements under the prior policy. | Show the combined requirements and progress. | Identify affected rights and mechanical adjustments. |
+| [GOV-007](../../specs/protocol-assumptions.md#gov-007) Meeting certification | Off by default · v1.1 candidate, D9 | No substitution for native consents in core v1. | Keep the procedure unavailable unless separately approved. | Review any future opt-in, exclusions and renunciation. |
+| [GOV-008](../../specs/protocol-assumptions.md#gov-008) Withdrawal and finality | v1 · §§5.2, 5.4 | Fix rules at proposal creation. Reverse a permitted withdrawal once before finality. | Distinguish withdrawal from invalidating an unused nonce. | Confirm revocability, close and finality. |
+| [GOV-009](../../specs/protocol-assumptions.md#gov-009) Jurisdictional procedure | v1 operations · §5.4 | Enforce supplied cutoffs and deadlines only. | Schedule notices and retain evidence of delivery. | Determine notice, calendar and record-date rules. |
+| [CAP-001](../../specs/protocol-assumptions.md#cap-001) Explicit limits | v1 · §5.1 | Check both declarations and count each obligation once. | Show readiness and withhold incomplete charter capacity. | Verify authorized amounts and coverage. |
+| [CAP-002](../../specs/protocol-assumptions.md#cap-002) Issuance authority | v1 prerequisite · mandate module deferred to v1.1 | Check charter capacity and active permissions. No standing mandate engine in v1. | Separate headroom from authority to issue. | Confirm discretion, transaction approval or mandate conditions. |
+| [CAP-003](../../specs/protocol-assumptions.md#cap-003) Fractions | v1 · §5.3, D6 | Validate fractional precision, residuals and vault backing before rewriting. | Preview per-holder and per-lot consequences. | Confirm permitted fractions and aggregation. |
+| [CAP-004](../../specs/protocol-assumptions.md#cap-004) Split cancellation | v1 · §5.3 | Allow authorized abort only before the first economic write. | Show when cancellation ends and resumption is required. | Confirm the original resolution grants abort authority. |
+| [OPS-001](../../specs/protocol-assumptions.md#ops-001) Outstanding arrangements | v1 · §§5.3, 7.4 | Bind offers, factory terms and separate officer round approvals to the applicable targets and epochs. | Inventory open obligations, flag stale signatures and obtain replacements. | Review disposition of outstanding arrangements. |
+| [OPS-002](../../specs/protocol-assumptions.md#ops-002) Execution timing | v1 · §5.2 | Enforce the chosen mode and immediate governing-body replacement route. | Show queued actions, deadlines and filing status. | Determine required filings and effective dates. |
+| [AUTH-001](../../specs/protocol-assumptions.md#auth-001) Representative authority | v1 prerequisite · §5.5 | Verify the acting address and retire superseded authority. | Track Safe signer and representative changes separately. | Verify appointment and the underlying decision. |
+| [AUTH-002](../../specs/protocol-assumptions.md#auth-002) Protected approvals | Optional v1 or v1.1 · §5.2 | Require grant-specific approval and protect amendments. Permit only agreed termination. | Show the protected matter, approver and applicable clause. | Confirm consent, amendment and termination terms. |
+| [TRUST-001](../../specs/protocol-assumptions.md#trust-001) Company records | v1 trust · §§4, 5.1 | Record authorized changes without attesting to underlying facts. | Disclose correction powers and retain reconciliation history. | Identify responsible officers and supporting evidence. |
+| [TRUST-002](../../specs/protocol-assumptions.md#trust-002) Offchain facts | v1 when officer confirmation applies · §5.2 | Verify the current officer and exact action. | Record confirmation and explain reliance on the officer. | Verify the filing or other underlying fact. |
+| [TRUST-003](../../specs/protocol-assumptions.md#trust-003) Certified meetings | Inapplicable to core v1 · D9 | No meeting oracle in core v1. | If enabled later, disclose error and availability risks. | Review the appointed certifier, supporting records and contested cases. |
+| [TRUST-004](../../specs/protocol-assumptions.md#trust-004) Transfer agent and security council | Deferred to v1.1 · §5.5 | Grant no special powers in v1. | Keep special appointments disabled in v1. | Define scope, succession and removal before adoption. |
+| [TRUST-005](../../specs/protocol-assumptions.md#trust-005) Veto termination certification | Proposed with optional veto · §§5.2, 7.3 | Verify authority under the original grant and record the certification once. | Disclose trust, evidence reference and effects on pending proposals. | Confirm the clause, certifier, succession and effective time. |
+| [TECH-001](../../specs/protocol-assumptions.md#tech-001) One governance deployment | v1 · §§4, 5.0 | Bind actions to one chain, company and manager. | Verify installed versions, coverage and exclusions. | Identify the authoritative deployment for the entity. |
 
 ## 11. Outside this release
 
 **Optional v1 / v1.1 candidates (not in core v1 unless explicitly promoted):**
-- Designated investor veto with amendment lock (`AUTH-002`, §5.2).
+- Designated investor veto with amendment protection and optional termination certification only as authorized in the original grant (`AUTH-002`, `TRUST-005`, §5.2).
 - Opt-in meeting-result certifier oracle (`GOV-007`, `TRUST-003`, §5.2 & D9 — off by default, hard-excluded from governing-body replacement and certifier changes, upgrade-proof renunciation).
 
 **Deferred to v1.1 (preserve compatible storage/interface extension points in v1):**
-- Transfer-agent record-administration roles and narrowly scoped security-council emergency powers (freeze or recovery) under I6 (`AUTH-002`, `TRUST-004`, §5.5).
+- Transfer-agent record-administration roles and narrowly scoped security-council emergency powers (freeze or recovery) under I6 (`TRUST-004`, §5.5).
 - Standing board issuance mandates (per-allotment unit limits, expiries and minimum-price conditions distinct from charter authorized caps; `CAP-002`, §5.1).
-- Direct member-managed LLC governance without a separate governing body (`governingBody == address(0)`; `GOV-002`, `GOV-005`, §5.5).
+- Direct member-managed LLC governance without a separate governing body (`governingBody == address(0)`; `GOV-005`, §5.5).
 
 **Outside scope:**
 - Direct upgrades from pre-v5 or mixed-major stacks, changes to shared legacy beacons, governed
@@ -973,7 +1080,7 @@ separately in the register.
   namespaces and rely on the legacy escrow allowlist) and migration of unsupported historical scrip
   pools. A company that independently completes a supported v5 migration may then follow §4.2.
 - Custom DAO handover, automated Safe signer rotation, Safe Guard, delegation, arbitrary voting
-  groups, native proxy solicitation and multiple quorum or votes-cast models (`GOV-005`).
+  groups, native proxy solicitation and multiple quorum or votes-cast models (`GOV-003`, `GOV-004`).
 - Series-only splits, a menu of fractional treatments, option pool management, reserving common
   for future conversions, broader anti-dilution rules, dividends and distributions.
 - Automatic import of offchain balances or approval histories, capital-account or profit-waterfall

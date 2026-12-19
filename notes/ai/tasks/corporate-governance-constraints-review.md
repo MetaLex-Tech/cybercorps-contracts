@@ -1,5 +1,21 @@
 # Corporate governance constraints · design review
 
+**Feedback revision · December 19, 2026.** Updated the [governance proposal](../../plans/corporate-governance-constraints-plan.md)
+and [register](../../../specs/protocol-assumptions.md) locally on `develop` at
+`b421b464093944dd7b037f024294887c5b88edf8`. Uncommitted documentation only. No Solidity change,
+deployment, external review or acceptance of proposed assumptions.
+
+- §5.2 and §7.3 distinguish protected amendment (`AUTH-002`) from termination under an express
+  original grant. New [TRUST-005](../../../specs/protocol-assumptions.md#trust-005) documents
+  reliance on the certifier, separate from `TRUST-002` and `TRUST-003`. D5 retains the optional
+  release choice. Pro and Labs still need to confirm timing, succession and pending proposals.
+- §§4.1, 5.3 and 7.4 distinguish factory metadata from the officer's round approval (`OPS-001`).
+  Preserve Hexens MTLX1-26 (Low, Fixed) and the MTLX1-24 (Low, Acknowledged) agreement-body
+  limitation. The [audit history](../../plans/corporate-governance-constraints-plan.md#8-related-audit-findings)
+  retains the prior verification boundary. The new tests are specifications, not execution results.
+- §10.1 maps the original 25 assumptions and the new proposal across Protocol, Product and Pro.
+  Reviewers should keep proposed decisions, implementation evidence and adoption separate.
+
 **Assumptions review · December 18, 2026.** Codex added the [shared register](../../../specs/protocol-assumptions.md)
 on `codex/protocol-assumptions-register` from `9dab953fea0b1447cf531e2e62b38bbccd48c710`.
 The entries and owner assignments are proposed. D9 and §11 still govern the plan.
@@ -39,7 +55,7 @@ contract change, governance decision or release approval.
 
 ## Voting weights for classes and series
 
-**Clarification incorporated in [§5.4](../../plans/corporate-governance-constraints-plan.md#54-voting-rights-and-ballots).**
+**Clarification incorporated in [§5.4](../../plans/corporate-governance-constraints-plan.md#54-voting-rights-and-written-consents).**
 The proposal already snapshots `votesPerUnit` and conversion ratios. Specify how the company
 chooses the applicable rate for each voting group. Keep eligibility, weight and approval threshold
 separate. One proposal may require several independent tallies.
