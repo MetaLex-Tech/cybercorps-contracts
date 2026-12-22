@@ -52,6 +52,7 @@ import "../interfaces/ILedgerEntryToken.sol";
 import "../interfaces/IDealManagerFactory.sol";
 import "../interfaces/ICondition.sol";
 import "../CyberCorpConstants.sol";
+import {IClassEpochs,IGovernedCompany} from "../interfaces/ICorporateGovernance.sol";
 import "./DealManagerFactoryStorage.sol";
 import {LexScrowStorage, Escrow, Token, TokenType, EscrowStatus} from "./LexScrowStorage.sol";
 import {IDealManagerStorage} from "../interfaces/IDealManagerStorage.sol";
@@ -67,6 +68,34 @@ import {ILexScrowStorage} from "../interfaces/ILexScrowStorage.sol";
 /// into it and cause stack overflow.
 library DealManagerStorage {
     using SafeERC20 for IERC20;
+    error InvalidDenomination();
+
+    function capitalization() internal view returns (IClassEpochs) {
+        if (dealManagerStorage().governance == address(0)) return IClassEpochs(address(0));
+        return IClassEpochs(IGovernedCompany(LexScrowStorage.getCorp()).capitalizationManager());
+    }
+
+    function openingEpoch(address printer) internal view returns (uint256) {
+        IClassEpochs book = capitalization();
+        if (address(book) == address(0)) return 0;
+        if (book.preparing(printer)) revert InvalidDenomination();
+        book.requireUnlocked(printer);
+        return book.currentSplitEpoch(printer);
+    }
+
+    function _checkPrimaryEpoch(bytes32 agreementId) private view {
+        IClassEpochs book = capitalization();
+        if (address(book) == address(0)) return;
+        Token[] storage assets = LexScrowStorage.getEscrow(agreementId).corpAssets;
+        for (uint256 i; i < assets.length; ++i) {
+            address printer = assets[i].tokenAddress;
+            if (assets[i].tokenType != TokenType.ERC721) continue;
+            book.requireUnlocked(printer);
+            if (dealManagerStorage().primaryEpoch[agreementId][printer] != book.currentSplitEpoch(printer)) {
+                revert InvalidDenomination();
+            }
+        }
+    }
 
     // Storage slot for our struct
     bytes32 constant STORAGE_POSITION = keccak256("cybercorp.deal.manager.storage.v1");
@@ -81,6 +110,8 @@ library DealManagerStorage {
         
         /// @notice Mapping from agreement IDs to their counter party values
         mapping(bytes32 => string[]) counterPartyValues;
+        address governance;
+        mapping(bytes32 => mapping(address => uint256)) primaryEpoch;
     }
 
     /// @notice Retrieves the storage reference for the DealManagerData struct
@@ -156,6 +187,8 @@ library DealManagerStorage {
         Token[] memory corpAssets = new Token[](_certDetails.length);
         certIds = new uint256[](_certDetails.length);
         for(uint256 i = 0; i < _certDetails.length; i++) {
+            uint256 epoch = openingEpoch(_certPrinterAddress[i]);
+            if (epoch != 0) dealManagerStorage().primaryEpoch[agreementId][_certPrinterAddress[i]] = epoch;
             certIds[i] = getIssuanceManager().createCert(_certPrinterAddress[i], address(this), _certDetails[i]);
             corpAssets[i] = Token(TokenType.ERC721, _certPrinterAddress[i], certIds[i], 1, false);
         }
@@ -227,6 +260,7 @@ library DealManagerStorage {
         string memory secret
     ) public {
         if (!LexScrowStorage.hasPrimaryEscrow(agreementId)) revert LexScrowStorage.DealDoesNotExist();
+        _checkPrimaryEpoch(agreementId);
         address registry = LexScrowStorage.getDealRegistry();
         if(ICyberAgreementRegistry(registry).isVoided(agreementId)) revert LexScrowStorage.DealVoided();
         if(ICyberAgreementRegistry(registry).isFinalized(agreementId)) revert LexScrowStorage.DealAlreadyFinalized();
@@ -260,6 +294,7 @@ library DealManagerStorage {
         string memory secret
     ) public {
         if (!LexScrowStorage.hasPrimaryEscrow(agreementId)) revert LexScrowStorage.DealDoesNotExist();
+        _checkPrimaryEpoch(agreementId);
         address registry = LexScrowStorage.getDealRegistry();
         if(ICyberAgreementRegistry(registry).isVoided(agreementId)) revert LexScrowStorage.DealVoided();
         if(ICyberAgreementRegistry(registry).isFinalized(agreementId)) revert LexScrowStorage.DealAlreadyFinalized();
@@ -291,6 +326,7 @@ library DealManagerStorage {
     /// @dev nonReentrant is carried by the DealManager wrapper that delegatecalls here.
     function finalizeDeal(bytes32 agreementId) public {
         if (!LexScrowStorage.hasPrimaryEscrow(agreementId)) revert LexScrowStorage.DealDoesNotExist();
+        _checkPrimaryEpoch(agreementId);
 
         address registry = LexScrowStorage.getDealRegistry();
         if (ICyberAgreementRegistry(registry).isVoided(agreementId)) revert LexScrowStorage.DealVoided();
@@ -377,10 +413,18 @@ library DealManagerStorage {
 
     /// @notice Refund a voided deal
     /// @dev nonReentrant is carried by the DealManager wrapper that delegatecalls here.
-    /// TODO(#142): see test_RevertIf_RefundVoidedDeal_PendingDeal
     function refundVoidedDeal(bytes32 agreementId) public {
         if (!LexScrowStorage.hasPrimaryEscrow(agreementId)) revert LexScrowStorage.DealDoesNotExist();
-        _voidCorpCerts(LexScrowStorage.getEscrow(agreementId));
+        Escrow storage escrow = LexScrowStorage.getEscrow(agreementId);
+        if (escrow.status == EscrowStatus.PENDING && dealManagerStorage().governance != address(0)) {
+            if (!ICyberAgreementRegistry(LexScrowStorage.getDealRegistry()).isVoided(agreementId)) {
+                revert LexScrowStorage.DealNotVoided();
+            }
+            _voidCorpCerts(escrow);
+            LexScrowStorage.voidEscrow(agreementId);
+            return;
+        }
+        _voidCorpCerts(escrow);
         // Interaction: Re-sync Deal Manager internal escrow to VOIDED, then refund
         LexScrowStorage.voidAndRefund(agreementId);
     }

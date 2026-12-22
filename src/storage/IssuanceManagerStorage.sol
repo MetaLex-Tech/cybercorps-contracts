@@ -56,6 +56,8 @@ import "../interfaces/ITransferRestrictionHook.sol";
 import {ExemptionPathway, HostingMode} from "../interfaces/ISecondaryTradeStorage.sol";
 import "./LedgerEntryTokenStorage.sol";
 
+import {ICapitalizationHook} from "../interfaces/ICorporateGovernance.sol";
+
 library IssuanceManagerStorage {
     error ConditionCheckFailed();
     error ScripifiedCertNotAllowed();
@@ -199,6 +201,17 @@ library IssuanceManagerStorage {
         mapping(address => uint256) printerClassIds;
         // Canonical class for each SecurityClass enum value. A value of 0 means it has not been defined.
         mapping(SecurityClass => uint256) classIdByType;
+        address capitalizationManager;
+        uint256 inventoryVersion;
+        mapping(SecurityClass => bool) ambiguous;
+        mapping(bytes32 => PrinterApproval) approvals;
+    }
+
+    struct PrinterApproval {
+        uint128 classId;
+        uint128 seriesId;
+        uint64 deadline;
+        uint256 epoch;
     }
 
     struct ScripRatio {
@@ -346,10 +359,13 @@ library IssuanceManagerStorage {
         bytes memory classData
     ) external returns (uint256 classId) {
         IssuanceManagerData storage s = issuanceManagerStorage();
-        if (s.classIdByType[classType] != 0) revert SecurityClassAlreadyDefined();
+        if (s.ambiguous[classType] || s.classIdByType[classType] != 0) {
+            if (s.capitalizationManager == address(0)) revert SecurityClassAlreadyDefined();
+            s.ambiguous[classType] = true;
+        }
         classId = ++s.securityClassCount;
         s.securityClasses[classId] = SecurityClassInfo(classType, documentURI, dataExtension, classData);
-        s.classIdByType[classType] = classId;
+        s.classIdByType[classType] = s.ambiguous[classType] ? 0 : classId;
         emit SecurityClassDefined(classId, classType, documentURI, dataExtension);
     }
 
@@ -366,6 +382,7 @@ library IssuanceManagerStorage {
         // old type and the new type reads as undefined, letting a second class be created for it.
         SecurityClass oldType = s.securityClasses[classId].classType;
         if (classType != oldType) {
+            if (s.ambiguous[oldType] || s.ambiguous[classType]) revert SecurityClassAlreadyDefined();
             if (s.classIdByType[classType] != 0) revert SecurityClassAlreadyDefined();
             delete s.classIdByType[oldType];
             s.classIdByType[classType] = classId;
@@ -398,8 +415,9 @@ library IssuanceManagerStorage {
 
     /// @dev Creates the empty canonical class for `classType` when one has not been explicitly
     /// defined, then returns its ID. Class metadata can be populated later with updateSecurityClass.
-    function _getOrCreateClassId(SecurityClass classType) private returns (uint256 classId) {
+    function _getOrCreateClassId(SecurityClass classType) internal returns (uint256 classId) {
         IssuanceManagerData storage s = issuanceManagerStorage();
+        if (s.ambiguous[classType]) revert SecurityClassAlreadyDefined();
         classId = s.classIdByType[classType];
         if (classId != 0) return classId;
 
@@ -697,45 +715,6 @@ library IssuanceManagerStorage {
         setCyberScripBeacon(beaconScrip);
     }
 
-    function executeCreateCertPrinter(
-        string[] memory ledger,
-        string memory name,
-        string memory ticker,
-        string memory certificateUri,
-        SecurityClass securityType,
-        SecuritySeries securitySeries,
-        address extension,
-        bytes memory seriesData
-    ) external returns (address newCert) {
-        bytes32 salt = keccak256(abi.encodePacked(getPrinters().length, address(this)));
-        newCert = Create2.deploy(0, salt, _getBytecodeCertPrinter());
-        addPrinter(newCert);
-        ILedgerEntryToken(newCert).initialize(
-            ledger,
-            name,
-            ticker,
-            certificateUri,
-            address(this),
-            securityType,
-            securitySeries,
-            extension,
-            seriesData
-        );
-        uint256 classId = _getOrCreateClassId(securityType);
-        issuanceManagerStorage().printerClassIds[newCert] = classId;
-        emit PrinterClassAssigned(newCert, classId);
-        emit CertPrinterCreated(
-            newCert,
-            getCORP(),
-            ledger,
-            name,
-            ticker,
-            securityType,
-            securitySeries,
-            certificateUri
-        );
-    }
-
     function executeCreateCert(
         address certAddress,
         address to,
@@ -952,19 +931,25 @@ library IssuanceManagerStorage {
         }
     }
 
+    function _requireUnlocked(address printer) private view {
+        address book = issuanceManagerStorage().capitalizationManager;
+        if (book != address(0) && ICapitalizationHook(book).active()) ICapitalizationHook(book).requireUnlocked(printer);
+    }
+
     function executeSetScripRatio(
         address certAddress,
         uint256 numerator,
         uint256 denominator
     ) external {
+        _requireUnlocked(certAddress);
         if (numerator == 0 || denominator == 0) revert InvalidScripRatio();
         // The ratio is read live at both mint and redeem, so repricing while scrip is
         // outstanding retroactively changes what already-issued scrip redeems for. Only
         // settable before the scrip contract exists or once every holder has redeemed.
         address scripifiedCert = getScripifiedCert(certAddress);
         if (
-            scripifiedCert != address(0) &&
-            ICyberScrip(scripifiedCert).totalSupply() != 0
+            issuanceManagerStorage().certScripUnitPools[certAddress].totalAssetsWad != 0 ||
+            (scripifiedCert != address(0) && ICyberScrip(scripifiedCert).totalSupply() != 0)
         ) {
             revert ScripOutstanding();
         }
@@ -1013,6 +998,7 @@ library IssuanceManagerStorage {
         bool enableForceBurn,
         bool enableFreeze
     ) external returns (address newScrip) {
+        _requireUnlocked(certAddress);
         if (scripRatioNumerator == 0 || scripRatioDenominator == 0) {
             revert InvalidScripRatio();
         }
@@ -1121,8 +1107,8 @@ library IssuanceManagerStorage {
         (uint256 numerator, uint256 denominator) = _getScripRatioOrDefault(
             certAddress
         );
-        uint256 scripAmount = amount * numerator;
-        scripAmount = scripAmount / denominator;
+        uint256 scripAmount = Math.mulDiv(amount, numerator, denominator);
+        if (scripAmount == 0) revert InvalidAmount();
         CertScripState storage certState = getCertScripState(certAddress, id);
         uint256 currentScripifiedUnits = getCurrentCertScripifiedUnits(
             certAddress,
@@ -1136,9 +1122,10 @@ library IssuanceManagerStorage {
             revert ScripifyOverMax();
         }
 
-        _depositCertScripUnits(certAddress, id, amount);
         details.unitsRepresented = details.unitsRepresented - amount;
         certificate.updateCertificateDetails(id, details);
+        _depositCertScripUnits(certAddress, id, amount);
+        _syncVault(certAddress);
         ICyberScrip(scripifiedCert).mint(toSend, scripAmount);
         (uint256 newTotalAssetsWad, uint256 newTotalNominalShares) = getCertScripUnitVault(
             certAddress
@@ -1179,8 +1166,8 @@ library IssuanceManagerStorage {
         (uint256 numerator, uint256 denominator) = _getScripRatioOrDefault(
             certAddress
         );
-        uint256 units = amount * denominator;
-        units = units / numerator;
+        uint256 units = Math.mulDiv(amount, denominator, numerator);
+        if (units == 0) revert InvalidAmount();
 
 
         ICondition[] storage conditions = getScripToCertConditions(certAddress);
@@ -1227,6 +1214,7 @@ library IssuanceManagerStorage {
         } else {
             _withdrawVaultAssets(certAddress, units);
         }
+        _syncVault(certAddress);
         ICyberScrip(scripifiedCert).burnFrom(account, amount);
 
         if (selection.foundActive) {
@@ -1314,6 +1302,7 @@ library IssuanceManagerStorage {
         address account,
         uint256 amount
     ) external {
+        if (!isPrinter(certAddress)) revert NotAPrinter();
         if (amount == 0) revert InvalidAmount();
 
         address scripifiedCert = getScripifiedCert(certAddress);
@@ -1322,11 +1311,19 @@ library IssuanceManagerStorage {
         (uint256 numerator, uint256 denominator) = _getScripRatioOrDefault(
             certAddress
         );
-        uint256 units = amount * denominator;
-        units = units / numerator;
+        uint256 units = Math.mulDiv(amount, denominator, numerator);
+        if (units == 0) revert InvalidAmount();
 
         _withdrawVaultAssets(certAddress, units);
+        _syncVault(certAddress);
         ICyberScrip(scripifiedCert).forceBurn(account, amount);
+    }
+
+    function _syncVault(address printer) private {
+        IssuanceManagerData storage s = issuanceManagerStorage();
+        if (s.capitalizationManager != address(0)) {
+            ICapitalizationHook(s.capitalizationManager).onVaultSync(printer, s.certScripUnitPools[printer].totalAssetsWad);
+        }
     }
 
     function executeSetRecertificationApproval(

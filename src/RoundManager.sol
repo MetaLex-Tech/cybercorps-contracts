@@ -58,6 +58,8 @@ import "openzeppelin-contracts/utils/cryptography/ECDSA.sol";
 import "./interfaces/ILexChex.sol";
 import "./interfaces/IRoundManager.sol";
 
+import {RoundGovernance} from "./governance/RoundGovernance.sol";
+
 /// @title RoundManager
 /// @notice Manages fundraising rounds for CyberCorp, handling EOIs, escrows, and allocations
 /// @dev Implements UUPS upgradeable pattern and integrates with BorgAuth for access control
@@ -184,8 +186,7 @@ contract RoundManager is
         Round memory roundDraft,
         CyberCertData[] memory certData
     ) external onlyOwner returns (bytes32) {
-        _validateRound(roundDraft, certData.length);
-        return _emitRoundCreated(RoundManagerStorage.createRound(LexScrowStorage.getCorp(), roundDraft, certData));
+        return RoundGovernance.createNew(roundDraft,certData,0,0);
     }
 
     /// @notice Creates a new fundraising round that issues from existing certificate printers
@@ -196,8 +197,7 @@ contract RoundManager is
         Round memory roundDraft,
         address[] memory certPrinters
     ) external onlyOwner returns (bytes32) {
-        _validateRound(roundDraft, certPrinters.length);
-        return _emitRoundCreated(RoundManagerStorage.createRoundWithPrinters(roundDraft, certPrinters));
+        return RoundGovernance.createExisting(roundDraft,certPrinters,0,0);
     }
 
     /// @notice Creates a founder-approved round that keeps no allocation unless `minRaise` is reached
@@ -217,10 +217,7 @@ contract RoundManager is
         uint256 minRaise,
         uint256 deadline
     ) external onlyOwner returns (bytes32) {
-        _validateRound(roundDraft, certData.length);
-        bytes32 roundId = _emitRoundCreated(
-            RoundManagerStorage.createRound(LexScrowStorage.getCorp(), roundDraft, certData)
-        );
+        bytes32 roundId = RoundGovernance.createNew(roundDraft,certData,minRaise,deadline);
         RoundManagerStorage.setMinimum(roundId, minRaise, deadline);
         return roundId;
     }
@@ -232,10 +229,7 @@ contract RoundManager is
         uint256 minRaise,
         uint256 deadline
     ) external onlyOwner returns (bytes32) {
-        _validateRound(roundDraft, certPrinters.length);
-        bytes32 roundId = _emitRoundCreated(
-            RoundManagerStorage.createRoundWithPrinters(roundDraft, certPrinters)
-        );
+        bytes32 roundId = RoundGovernance.createExisting(roundDraft,certPrinters,minRaise,deadline);
         RoundManagerStorage.setMinimum(roundId, minRaise, deadline);
         return roundId;
     }
@@ -264,71 +258,10 @@ contract RoundManager is
         committed = RoundManagerStorage.getCommittedTotal(roundId);
     }
 
-    /// @dev Checks the draft, sets its id and verifies the escrowed signature
-    function _validateRound(Round memory roundDraft, uint256 certCount) private view {
-        // Validate lengths of per-cert details
-        if (roundDraft.legalDetails.length != certCount) revert InvalidCert();
-        if (roundDraft.extensionData.length != certCount) revert InvalidCert();
-        if (roundDraft.escrowedSignature.length == 0) revert InvalidEscrowedSignature();
-        if (roundDraft.pricePerUnit == 0) revert InvalidAmount();
-
-        address corp = LexScrowStorage.getCorp();
-
-        roundDraft.id = keccak256(
-            abi.encodePacked(
-                roundDraft.seriesType,
-                roundDraft.raiseCap,
-                roundDraft.minTicket,
-                roundDraft.maxTicket,
-                uint8(roundDraft.roundType),
-                roundDraft.startTime,
-                roundDraft.endTime,
-                roundDraft.templateId,
-                roundDraft.paymentToken,
-                roundDraft.pricePerUnit,
-                roundDraft.valuation,
-                corp
-            )
-        );
-
-        if (RoundManagerStorage.getRound(roundDraft.id).id != bytes32(0)) revert RoundAlreadyExists();
-
-        if(!RoundManagerStorage.verifyEscrowedSignature(
-            roundDraft.authorityOfficer,
-            RoundManagerStorage.EscrowedSignatureData({
-                roundId: roundDraft.id,
-                seriesType: uint8(roundDraft.seriesType),
-                raiseCap: roundDraft.raiseCap,
-                minTicket: roundDraft.minTicket,
-                maxTicket: roundDraft.maxTicket,
-                roundType: uint8(roundDraft.roundType),
-                startTime: roundDraft.startTime,
-                endTime: roundDraft.endTime,
-                templateId: roundDraft.templateId,
-                paymentToken: roundDraft.paymentToken,
-                pricePerUnit: roundDraft.pricePerUnit,
-                valuation: roundDraft.valuation,
-                companyAddress: corp
-            }),
-            roundDraft.escrowedSignature
-        )) revert InvalidEscrowedSignature();
-
-        // The round signer must be a current officer of the company.
-        if (!ICyberCorp(corp).isCyberCORPOfficer(roundDraft.authorityOfficer)) revert NotCompanyOfficer(roundDraft.authorityOfficer);
+    function signedTargets(bytes32 id) external view returns (bytes32) {
+        return RoundManagerStorage.roundManagerStorage().targetCommitment[id];
     }
 
-    function _emitRoundCreated(Round memory round) private returns (bytes32) {
-        emit RoundCreated(
-            round.id,
-            LexScrowStorage.getCorp(),
-            round,
-            round.publicRound
-        );
-
-        return round.id;
-    }
-
-    // ===============
     // Round metadata
     // ===============
 
@@ -515,6 +448,7 @@ contract RoundManager is
     /// @param committedIds every committed agreement of the round, in strictly ascending order
     function markMinimumMet(bytes32 roundId, bytes32[] calldata committedIds) external onlyOwner {
         uint256 total = RoundManagerStorage.markMinimumMet(LexScrowStorage.lexScrowStorage(), roundId, committedIds);
+        RoundGovernance.reserve(roundId, committedIds, false);
         emit RoundMinimumMet(roundId, total);
     }
 
@@ -529,6 +463,15 @@ contract RoundManager is
     }
 
     /// @notice Committed amount of an agreement (0 = not committed)
+    function seedCommitments(bytes32 roundId, bytes32[] calldata ids) external {
+        RoundGovernance.reserve(roundId,ids,true);
+    }
+
+    function getCommittedUnits(bytes32 id) external view returns (uint256 units, uint8 decimals) {
+        RoundManagerStorage.RoundManagerData storage ds = RoundManagerStorage.roundManagerStorage();
+        return (ds.committedUnits[id],ds.paymentDecimals[id]);
+    }
+
     function getCommittedAmount(bytes32 agreementId) external view returns (uint256) {
         return RoundManagerStorage.getCommittedAmount(agreementId);
     }
@@ -741,9 +684,22 @@ contract RoundManager is
     /// @notice UUPS upgrade authorization
     /// @dev MetaLeX releases new versions through the factory's reference implementation,
     /// and the CyberCorp owner can decide if or when he wants to perform the upgrade
+    error GovernanceRequired();
+
+    function bindGovernance(address manager, address issuance) external {
+        if (msg.sender != LexScrowStorage.getCorp() || manager.code.length == 0 ||
+            address(RoundManagerStorage.getIssuanceManager()) != issuance ||
+            RoundManagerStorage.roundManagerStorage().unseededRounds != 0 ||
+            RoundManagerStorage.roundManagerStorage().governance != address(0)) revert GovernanceRequired();
+        RoundManagerStorage.roundManagerStorage().governance = manager;
+    }
+
     function _authorizeUpgrade(
         address newImplementation
-    ) internal override onlyOwner {
+    ) internal view override {
+        address manager = RoundManagerStorage.roundManagerStorage().governance;
+        if (manager == address(0)) AUTH.onlyRole(AUTH.OWNER_ROLE(),msg.sender);
+        else if (msg.sender != manager) revert GovernanceRequired();
         if(IRoundManagerFactory(RoundManagerStorage.getUpgradeFactory()).getRefImplementation() != newImplementation) {
             revert NotRefImplementation();
         }

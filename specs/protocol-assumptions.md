@@ -77,7 +77,7 @@ Treat direct transactions and relayed signatures as two ways to deliver the same
 
 **Outstanding denominator · Invariant · Protocol · Proposed**
 
-Measure against outstanding eligible voting power or expressly specified eligible units. Do not reduce the denominator for abstentions or nonresponses. Test an empty electorate, a tie, overlapping groups, fractional weights and a class with zero general votes but a matter-specific right. Confirm scrip eligibility and denominator treatment separately under D8.
+Measure against outstanding eligible voting power or expressly specified eligible units. Do not reduce the denominator for abstentions or nonresponses. Test an empty electorate, a tie, overlapping groups, fractional weights and a class with zero general votes but a matter-specific right. Under D8, exclude scrip from both voting power and eligible supply. The backing pool still counts toward issuance caps.
 
 ### GOV-005
 
@@ -129,7 +129,7 @@ Unused charter capacity alone cannot establish authority to issue. Record whethe
 
 **Fractions · Eligibility requirement · Pro · Proposed**
 
-Prefer one class-wide ratio and fractional units at supported precision. Confirm permitted treatment, aggregation level and residuals before selecting D6. Test two lots of five units held by one person in a one-for-ten split. Refuse an unrepresentable result before any rewrite. Check redemption against actual pool backing independently of rounded lot claims.
+Prefer one class-wide ratio and fractional units at supported precision. The working D6 rule floors each lot to 18 decimal places, discards only smaller residuals and records them onchain. Apply flooring separately to actual pool assets. Confirm this treatment is permitted for the issuer. Test two lots of five units held by one person in a one-for-ten split. Refuse an unrepresentable result before any rewrite. Check redemption against actual pool backing independently of rounded lot claims.
 
 ### CAP-004
 

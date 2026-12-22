@@ -1,5 +1,108 @@
 # Corporate governance constraints · design review
 
+**Implementation started · December 19, 2026.** Codex working locally at Michael's request on
+`develop` from `a0e5f8985c7db39ca855b776830be55d1cdb976d`, uncommitted. That revision
+includes the feedback revision below. The [canonical plan](../../plans/corporate-governance-constraints-plan.md)
+§§3–7 governs implementation. Keep the optional veto and meeting certification deferred per §11.
+
+- First acceptance gate (I1–I5, I10, CAP-001). Backfill two printers sharing a series in
+  interrupted batches with live changes. Mint to the smaller limit, refuse one more raw unit,
+  preserve 70 raw plus 30 pooled as 100, check receiver callbacks and reverse void/reinstatement.
+- Governance gate (I6, I8–I9, I11, GOV-001/003/004/005/006/008, OPS-002, AUTH-001).
+  Require exact company and incoming-body acceptance. Use closed snapshots, exercise separate
+  and pooled majorities, withdrawals, replay refusal and one-time execution under the old rule.
+  Test direct role and non-reference upgrade refusals. I7 and OPS-001 remain required for splits.
+- Related findings and responses are listed in [§8](../../plans/corporate-governance-constraints-plan.md#8-related-audit-findings)
+  and below. Rechecked audit sources and sibling records against the unchanged source baseline.
+  Hexens MTLX1-1 and MTLX1-32 are Medium, MTLX1-12 Low, all Fixed. The pinned historical
+  reference comparison below remains the extent of onchain evidence. No live adoption inferred.
+
+### Local implementation checkpoint · December 21, 2026
+
+Michael confirmed D8. Scrip supplies neither votes nor eligible units. Its backing counts once
+against authorization. For his D6 question, the working rule floors independently per lot at 18
+decimals. Report dropped fractions onchain. Refuse unrepresentable rates, unbacked redemption
+or a positive scrip supply with no redeemable underlying. Pro still needs to confirm issuer eligibility.
+
+- The [capitalization manager](../../../src/CapitalizationManager.sol) tracks raw, pooled, reserved,
+  treasury and primary escrow balances, separately from secondary encumbrances. Backfill and
+  split processing are permissionless bounded batches. Only pre-write abort is permitted.
+- The [governance manager](../../../src/GovernanceManager.sol) snapshots closed balances and
+  rules, accepts direct and relayed EOA or ERC-1271 consents, and executes typed actions. Default
+  policies are required for class caps, amendments and replacement. Absent optional policies disable
+  the corresponding actions. The reference and company authorization checks are cumulative.
+- The [factory path](../../../src/governance/GovernedFormation.sol) takes a direct call from the
+  listed founder officer and an encoded configuration on both supported factories. The incoming
+  body accepts before an optional, exact, single-use founder mint. An optional deferred
+  [formation round](../../../src/governance/FormationRounds.sol) uses two signed messages and
+  indices into the original printer list. The formation offer binds the ordered certificates, payment,
+  parties, conditions and expiry. The officer submits the agreement signature via
+  `CyberCorp.completeGovernedOffer` after acceptance. The initial offer and round authorizations
+  expire at the configuration deadline or a governance epoch change. Governed formation does not
+  grant a role on shared LeXcheX auth. Legacy entry points remain available.
+- The [preflight](../../../script/GovernancePreflight.s.sol) checks a supplied inventory and
+  builds unsigned, zero-value Safe MultiSend inner calls for installation in either order. Run
+  on pinned state, separately verify libraries, reconcile historical managers, complete prior
+  LET migrations and reconcile outstanding obligations. It does not discover old commitments,
+  prove an input manifest complete, approve a reference, sign or broadcast. Reconcile and seed
+  any existing met rounds before the incoming body accepts. Minimums met on the new code during
+  adoption are counted separately until seeded or fully cleared.
+- Design bounds are 32 printers, 64 conversion pairs, 100 lots per batch, eight requirements
+  and 16 scopes per requirement. Voting uses exact reduced ratios, with a 128-bit bound on
+  the common denominator. Test product bounds and worst-case gas before choosing launch limits.
+  Only one split is processed at a time. Proposals and execution pause company-wide during processing.
+  Current split payloads can include a class cap amendment. Amend a series limit separately.
+  Manager replacement with unresolved migration is disabled.
+- Related audit responses are indexed in [§8](../../plans/corporate-governance-constraints-plan.md#8-related-audit-findings)
+  and the detailed audit table below. In particular, preserve Hexens MTLX1-41 High Fixed,
+  MTLX1-3 Medium Fixed and the residual Pashov AI #1 (confidence 85) on the legacy path.
+  Hexens MTLX1-26 Low Fixed and MTLX1-24 Low Acknowledged remain distinct. The two signatures
+  do not establish agreement-body completeness. MTLX1-38 Medium Acknowledged still requires
+  populated vault evidence. No disposition changes and no independent audit started.
+- Release gates still include a named build and company inventory, fork rehearsals with populated
+  vaults and escrows, test-environment sign → simulate → submit success and refusal flows, consumer
+  and renderer changes, independent external-model reviews and owner and counsel decisions in §10.
+  No merge, staging, commit, deployment, live transaction or activation.
+
+#### Local verification on the dirty tree
+
+Base and HEAD are `a0e5f8985c7db39ca855b776830be55d1cdb976d` on `develop`. Codex owns the
+uncommitted implementation. The tested changes comprise the two new managers, all 11 files in
+`src/governance/`, `ICorporateGovernance.sol`, `LedgerEntryTokenMetadata.sol`, `CyberCorp`,
+`CyberCorpFactory`, `PumpCorpFactory`, `DealManager`, `RoundManager`, `IssuanceManager`,
+`LedgerEntryToken`, `FactoryDeploymentLib`, the five corresponding storage libraries including
+`SecondaryTradeStorage`, `script/GovernancePreflight.s.sol` and `script/check-governance-layout.py`, `test/CorporateGovernance.t.sol`,
+`test/GovernedMinimumRaise.t.sol` and `test/DealManagerSecondaryTradeTest.t.sol`. The four
+documentation changes are this file, CURRENT-STATE, the canonical plan and the register.
+
+Forge 1.2.0 and solc 0.8.28 with repository via-IR settings. The selected offline run passed
+**596 tests in 21 suites with zero failures and zero skips**. This includes the two historical
+audit suites, 256 runs of the ratio fuzz test, both factories, one-use founder issuance,
+deferred offer and dual-signature round, interruptions, pre-split signatures, and solvency
+and finality refusals. The secondary cancellation test controls the epoch source in a mock
+issuer. The installation test replays zero-value calls against populated local proxies in both
+orders. It uses locally built implementations and impersonated test callers. There is no Safe
+service submission, deployed-v5 upgrade claim or fork acceptance. Forge warned that its user-level
+signature cache was not writable. Test execution succeeded.
+
+```powershell
+forge test --offline --match-contract '^(GovernedMinimumRaiseTest|CorporateGovernanceTest|AuditEconomicsScripVoidTest|AuditScripRedemptionVsLotClaimTest|RoundManagerMinimumRaise(Commitment)?Test|IssuanceManagerTest|IssuanceManagerConversionTest|IssuanceManagerSecondaryTransferTest|CyberCertPrinterTest|DealManagerSecondaryTradeTest|RoundManagerTest|RoundManagerFCFSTest|CyberCorpFactoryPublicRoundTest|DealManagerTest|RoundManagerEOIExpiryTest|CyberCorpTest|CyberCorpSingleFactoryTest|DealManagerSignDealTest|IssuanceManagerFactoryTest|RoundManagerFactoryTest|DealManagerFactoryTest)$' -vv
+python script/check-governance-layout.py
+forge build --offline --sizes src/CyberCorpFactory.sol src/PumpCorpFactory.sol src/CyberCorp.sol src/IssuanceManager.sol src/RoundManager.sol src/DealManager.sol src/LedgerEntryToken.sol src/GovernanceManager.sol src/CapitalizationManager.sol
+```
+
+The [comparison script](../../../script/check-governance-layout.py) compiled the baseline and
+working tree against the same local dependencies. All 349 original selectors and seven linear
+storage layouts were preserved. The five existing storage structs retained their prefixes.
+The size build passed. Runtime bytes were 23,588 for capitalization, 22,910 for governance,
+22,181 and 22,714 for the two company factories and 24,118 for the largest component, LET
+(458 bytes remaining). New Solidity files passed `forge fmt --check`. `git diff --check` passed.
+
+Next evidence needed for §7 includes a named v5 inventory and fork with surviving open commitments,
+historical custody and scrip positions, loss-scale and dust cases across repeated splits, maximum
+gas bounds, and a full test-wallet flow. The optional veto and meeting-result certifier stay
+deferred. The canonical §8 findings and their recorded dispositions apply unchanged.
+
 **Feedback revision · December 19, 2026.** Updated the [governance proposal](../../plans/corporate-governance-constraints-plan.md)
 and [register](../../../specs/protocol-assumptions.md) locally on `develop` at
 `b421b464093944dd7b037f024294887c5b88edf8`. Uncommitted documentation only. No Solidity change,

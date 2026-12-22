@@ -54,6 +54,8 @@ import "../libs/RoundLib.sol";
 import "../storage/LexScrowStorage.sol";
 import "../storage/LedgerEntryTokenStorage.sol";
 import "../CyberCorpConstants.sol";
+import {ICapitalizationHook,IGovernedCompany,IClassEpochs} from "../interfaces/ICorporateGovernance.sol";
+import {Math} from "openzeppelin-contracts/utils/math/Math.sol";
 
 interface ILexChexMinter {
     function requestMintFor(
@@ -203,6 +205,15 @@ library RoundManagerStorage {
         /// @notice The end time that the officer signed, kept when the owner first changes the end time
         /// (0 = not changed since this field was added, so the current end time is the signed one)
         mapping(bytes32 => uint256) signedEndTime;
+        address governance;
+        mapping(bytes32 => uint256) committedUnits;
+        mapping(bytes32 => uint8) paymentDecimals;
+        mapping(bytes32 => address) reservationBook;
+        mapping(bytes32 => bytes32) targetCommitment;
+        mapping(bytes32 => mapping(address => uint256)) splitEpoch;
+        // Minimums becoming binding during inactive installation must be included in reconciliation.
+        mapping(bytes32 => bool) unseeded;
+        uint256 unseededRounds;
     }
 
     /// @notice Retrieves the storage reference for the RoundManagerData struct
@@ -220,8 +231,7 @@ library RoundManagerStorage {
         Round memory roundDraft,
         CyberCertData[] memory certData
     )
-    external // Use external library to save space
-    returns (Round memory) {
+    internal returns (Round memory) {
 
         string memory companyName = ICyberCorp(corp)
             .cyberCORPName();
@@ -253,7 +263,6 @@ library RoundManagerStorage {
             ? certData[0].securitySeries
             : SecuritySeries.NA;
 
-        setRound(roundDraft.id, roundDraft);
 
         return roundDraft;
     }
@@ -265,8 +274,7 @@ library RoundManagerStorage {
         Round memory roundDraft,
         address[] memory certPrinters
     )
-    external // Use external library to save space
-    returns (Round memory) {
+    internal returns (Round memory) {
         IIssuanceManager issuanceManager = getIssuanceManager();
         for (uint256 i = 0; i < certPrinters.length; i++) {
             address printer = certPrinters[i];
@@ -288,7 +296,6 @@ library RoundManagerStorage {
             ? ILedgerEntryToken(certPrinters[0]).securitySeries()
             : SecuritySeries.NA;
 
-        setRound(roundDraft.id, roundDraft);
 
         return roundDraft;
     }
@@ -317,6 +324,7 @@ library RoundManagerStorage {
     external // Use external library to save space
     returns (bytes32 agreementId, uint256 tokenId) {
         Round storage round = getRound(roundId);
+        _checkDenomination(round,false);
         address counterParty = msg.sender;
 
         address[] memory parties = new address[](2);
@@ -416,6 +424,7 @@ library RoundManagerStorage {
         EOI storage eoi = getAgreementToEOI(agreementId);
         Escrow storage escrow = ls.escrows[agreementId];
 
+        _checkDenomination(round, roundManagerStorage().reservationBook[agreementId] != address(0));
         // Effect: sign the agreement with the escrow signer
         if (
             !ICyberAgreementRegistry(ls.DEAL_REGISTRY)
@@ -439,17 +448,18 @@ library RoundManagerStorage {
         // 3. convert to decimals
         // is always rounding down, it is guaranteed that `usedAmount <= allocatedAmount` and the dust will be refunded
 
-        uint8 paymentDecimals = IERC20Metadata(round.paymentToken).decimals();
-        uint256 allocatedAmount1e18 = allocatedAmount;
-        if (paymentDecimals < 18) {
-            allocatedAmount1e18 = allocatedAmount * (10 ** (18 - paymentDecimals));
-        } else if (paymentDecimals > 18) {
-            allocatedAmount1e18 = allocatedAmount / (10 ** (paymentDecimals - 18));
+        RoundManagerData storage ds = roundManagerStorage();
+        address book = ds.reservationBook[agreementId];
+        uint8 paymentDecimals = ds.paymentDecimals[agreementId];
+        uint256 units = ds.committedUnits[agreementId];
+        if (book == address(0)) {
+            paymentDecimals = IERC20Metadata(round.paymentToken).decimals();
+            uint256 normalized = allocatedAmount;
+            if (paymentDecimals < 18) normalized *= 10 ** (18 - paymentDecimals);
+            else if (paymentDecimals > 18) normalized /= 10 ** (paymentDecimals - 18);
+            units = Math.mulDiv(normalized, 1e18, round.pricePerUnit);
         }
-
-        // Support fractional units: 18-decimal units precision
-        uint256 units = (allocatedAmount1e18 * 1e18) / round.pricePerUnit;
-        uint256 usedAmount1e18 = (units * round.pricePerUnit) / 1e18;
+        uint256 usedAmount1e18 = Math.mulDiv(units, round.pricePerUnit, 1e18);
 
         // Convert used amount back to token units for escrow/refunds/raised
         uint256 usedAmountToken = usedAmount1e18;
@@ -493,6 +503,8 @@ library RoundManagerStorage {
                 extensionData: certExtensionData
             });
 
+            // Release just this printer, immediately before the mint. Any later refusal rolls both back.
+            if (book != address(0)) ICapitalizationHook(book).release(round.certPrinter[i], agreementId);
             certIds[i] = issuanceManager.createCert(
                 round.certPrinter[i],
                 address(this),
@@ -506,6 +518,7 @@ library RoundManagerStorage {
             );
         }
 
+        if (book != address(0)) delete ds.reservationBook[agreementId];
         if (_isStockSecurityClass(round.primarySecurityClass)) {
             bytes memory secondEscrowedSignature = "";
             address corp = LexScrowStorage.getCorp();
@@ -731,6 +744,7 @@ library RoundManagerStorage {
         bytes32 roundId = ds.agreementToRound[agreementIds[0]];
         Round storage round = ds.rounds[roundId];
         if (round.id == bytes32(0)) revert InvalidRound();
+        _checkDenomination(round,false);
         if (ds.minRaise[roundId] == 0) revert InvalidMinimum();
         if (ds.minRaiseMet[roundId]) revert MinimumAlreadyMet();
         if (block.timestamp > round.endTime) revert RoundNotOpen();
@@ -783,6 +797,7 @@ library RoundManagerStorage {
         RoundManagerData storage ds = roundManagerStorage();
         Round storage round = ds.rounds[roundId];
         if (round.id == bytes32(0)) revert InvalidRound();
+        _checkDenomination(round,false);
         uint256 minRaise = ds.minRaise[roundId];
         if (minRaise == 0) revert InvalidMinimum();
         if (ds.minRaiseMet[roundId]) revert MinimumAlreadyMet();
@@ -823,9 +838,23 @@ library RoundManagerStorage {
         if (ds.minRaiseMet[roundId] && block.timestamp <= escrowExpiry) {
             revert CommitmentLocked(agreementId);
         }
+        address book = ds.reservationBook[agreementId];
+        if (book != address(0)) {
+            delete ds.reservationBook[agreementId];
+            address[] storage targets = ds.rounds[roundId].certPrinter;
+            for (uint256 i; i < targets.length; ++i) ICapitalizationHook(book).release(targets[i], agreementId);
+        }
         ds.committedAmount[agreementId] = 0;
         ds.committedTotal[roundId] -= amount;
+        if (ds.committedTotal[roundId] == 0) clearUnseeded(ds,roundId);
         emit AllocationUncommitted(agreementId, roundId, amount, ds.committedTotal[roundId]);
+    }
+
+    function clearUnseeded(RoundManagerData storage ds,bytes32 roundId) internal {
+        if (ds.unseeded[roundId]) {
+            delete ds.unseeded[roundId];
+            --ds.unseededRounds;
+        }
     }
 
     /// @notice Takes a commitment for settlement after the minimum is met
@@ -837,6 +866,7 @@ library RoundManagerStorage {
         if (amount == 0) revert NotCommitted(agreementId);
         ds.committedAmount[agreementId] = 0;
         ds.committedTotal[roundId] -= amount;
+        if (ds.committedTotal[roundId] == 0) clearUnseeded(ds,roundId);
     }
 
     /// @notice Sets the round ID for an agreement
@@ -943,7 +973,7 @@ library RoundManagerStorage {
     }
 
     function _escrowedStructHash(Round storage round, uint256 endTime) private view returns (bytes32) {
-        return _hashEscrowedSignatureData(
+        bytes32 base = _hashEscrowedSignatureData(
             EscrowedSignatureData({
                 roundId: round.id,
                 seriesType: uint8(round.seriesType),
@@ -960,9 +990,29 @@ library RoundManagerStorage {
                 companyAddress: LexScrowStorage.getCorp()
             })
         );
+        bytes32 commitment = roundManagerStorage().targetCommitment[round.id];
+        return commitment == 0 ? base : withTargets(base,commitment);
     }
 
-    function _hashEscrowedSignatureData(EscrowedSignatureData memory data) private pure returns (bytes32) {
+    function withTargets(bytes32 base, bytes32 targets) internal pure returns (bytes32) {
+        return keccak256(abi.encode(
+            keccak256("EscrowedSignatureDataV2(bytes32 roundHash,bytes32 targetsHash)"),base,targets));
+    }
+
+    error StaleRound();
+    function _checkDenomination(Round storage round, bool settling) private view {
+        RoundManagerData storage ds = roundManagerStorage();
+        if (ds.governance == address(0)) return;
+        IClassEpochs cm = IClassEpochs(IGovernedCompany(LexScrowStorage.getCorp()).capitalizationManager());
+        for (uint256 i; i < round.certPrinter.length; ++i) {
+            address printer = round.certPrinter[i];
+            cm.requireUnlocked(printer);
+            if ((!settling && cm.preparing(printer)) || ds.splitEpoch[round.id][printer] != cm.currentSplitEpoch(printer))
+                revert StaleRound();
+        }
+    }
+
+    function _hashEscrowedSignatureData(EscrowedSignatureData memory data) internal pure returns (bytes32) {
         return keccak256(
             abi.encode(
                 ESCROWEDSIGNATUREDATA_TYPEHASH,

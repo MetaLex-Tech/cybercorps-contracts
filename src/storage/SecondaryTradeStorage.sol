@@ -89,6 +89,10 @@ library SecondaryTradeStorage {
     bytes32 constant ACCEPT_OFFER_PARAMS_TYPEHASH = keccak256(
         "AcceptOfferParams(bytes32 offerId,uint256 units,uint8 exemptionPathway,string buyerName,uint8 buyerHostingMode,address adminMultisig,uint256 sellerTokenId,string[] acceptorPartyValues,bytes acceptorAgreementSig,bytes openEndorsementSig)"
     );
+    bytes32 constant POST_OFFER_V2_TYPEHASH = keccak256(
+        "PostOfferAuthV2(PostOfferParams params,address printer,uint256 splitEpoch,address forAddr,uint256 nonce)"
+        "PostOfferParams(uint8 side,address certPrinter,uint256 tokenId,uint256 units,address paymentToken,uint256 consideration,uint8 exemptionPathway,uint256 validUntil,bytes counterpartyRestrictions,bytes additionalTerms,address integrator,bytes32 templateId,uint256 salt,string[] globalValues,string[] offerorPartyValues,bytes offerorAgreementSig,bytes openEndorsementSig,string buyerName,uint8 buyerHostingMode,address adminMultisig)"
+    );
     bytes32 constant POST_OFFER_AUTH_TYPEHASH = keccak256(
         "PostOfferAuth(PostOfferParams params,address forAddr,uint256 nonce)"
         "PostOfferParams(uint8 side,address certPrinter,uint256 tokenId,uint256 units,address paymentToken,uint256 consideration,uint8 exemptionPathway,uint256 validUntil,bytes counterpartyRestrictions,bytes additionalTerms,address integrator,bytes32 templateId,uint256 salt,string[] globalValues,string[] offerorPartyValues,bytes offerorAgreementSig,bytes openEndorsementSig,string buyerName,uint8 buyerHostingMode,address adminMultisig)"
@@ -130,6 +134,7 @@ library SecondaryTradeStorage {
         // Exemption pathways this SPV supports; default false so an unconfigured pathway blocks trades
         // instead of admitting them with no §5 checks. Doubles as a per-pathway off-switch.
         mapping(ExemptionPathway => bool) pathwayEnabled;
+        mapping(bytes32 => uint256) offerEpoch;
     }
 
     /// @notice Effective settlement window, applying the default when unset (so legacy DealManager does not need migration)
@@ -157,7 +162,15 @@ library SecondaryTradeStorage {
     /// call with an EIP-712 signature over `params` + `forAddr` + `nonce`. Offer identity, custody and
     /// reservations are all attributed to `forAddr`.
     function postOffer(PostOfferParams calldata params, address forAddr, uint256 nonce, bytes memory sig) external returns (bytes32 offerId) {
-        bytes32 structHash = keccak256(abi.encode(POST_OFFER_AUTH_TYPEHASH, _hashPostOfferParams(params), forAddr, nonce));
+        uint256 epoch = DealManagerStorage.openingEpoch(params.certPrinter);
+        bytes32 paramsHash = _hashPostOfferParams(params);
+        bytes32 structHash = keccak256(abi.encode(
+            POST_OFFER_V2_TYPEHASH, paramsHash, params.certPrinter, epoch, forAddr, nonce
+        ));
+        // New clients can sign v2 from day one. No legacy authorization survives a denomination change.
+        if (epoch == 0 && !EIP712Lib.verifySignature(EIP712_NAME,EIP712_VERSION,address(this),forAddr,structHash,sig)) {
+            structHash = keccak256(abi.encode(POST_OFFER_AUTH_TYPEHASH,paramsHash,forAddr,nonce));
+        }
         _verifyForAuth(structHash, forAddr, nonce, sig);
         return _postOffer(params, forAddr);
     }
@@ -209,6 +222,8 @@ library SecondaryTradeStorage {
 
         // Store offer record before evaluating conditions so seller-side conditions that call
         // getOffer(offerId) see the populated record; a condition revert rolls this write back.
+        uint256 epoch = DealManagerStorage.openingEpoch(params.certPrinter);
+        if (epoch != 0) ds.offerEpoch[offerId] = epoch;
         ds.offers[offerId] = Offer({
             spvAddress: LexScrowStorage.getCorp(),
             offeror: offeror,
@@ -293,6 +308,15 @@ library SecondaryTradeStorage {
         _cancelOffer(offerId, msg.sender);
     }
 
+    function forceCancelOfferForSplit(bytes32 offerId) external {
+        Offer storage offer = secondaryTradeStorage().offers[offerId];
+        IClassEpochs book = DealManagerStorage.capitalization();
+        if (msg.sender != address(book) || offer.offeror == address(0) || !book.preparing(offer.certPrinter)) {
+            revert ISecondaryTradeStorage.OfferNotAvailable();
+        }
+        _cancelOffer(offerId,offer.offeror);
+    }
+
     function _cancelOffer(bytes32 offerId, address canceller) internal {
         Offer storage offer = secondaryTradeStorage().offers[offerId];
         if (offer.offeror != canceller) revert ISecondaryTradeStorage.NotOfferor();
@@ -339,6 +363,9 @@ library SecondaryTradeStorage {
 
         if (offer.status != OfferStatus.LIVE && offer.status != OfferStatus.PARTIALLY_ACCEPTED) revert ISecondaryTradeStorage.OfferNotAvailable();
         if (block.timestamp > offer.validUntil) revert ISecondaryTradeStorage.OfferExpired();
+        if (secondaryTradeStorage().offerEpoch[params.offerId] != DealManagerStorage.openingEpoch(offer.certPrinter)) {
+            revert DealManagerStorage.InvalidDenomination();
+        }
 
         // Elect this settlement's exemption. The buyer claims it: the offeror's own choice on a buy offer,
         // the acceptor's here on a sell offer, bounded by any pin. Each lot elects independently.

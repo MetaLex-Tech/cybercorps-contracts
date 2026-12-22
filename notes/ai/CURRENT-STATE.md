@@ -19,6 +19,10 @@ have one. Do not assume another checkout's files are present here.
 
 ## Shared tasks
 
+- [Corporate governance and issuance constraints](tasks/corporate-governance-constraints-review.md)
+  is in local implementation on `develop` from `a0e5f898`. See the record for the test boundary,
+  open approvals and v5 adoption checks. No deployment or publication.
+
 - [SAFE LET image upgrade scripts](tasks/safe-let-image-upgrade.md): November 11;
   four-chain renderer deployment and Safe batch preparation, locally validated,
   uncommitted, no live deployment.

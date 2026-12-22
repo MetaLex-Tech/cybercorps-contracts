@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: UNLICENSED
+pragma solidity 0.8.28;
+
+import "../CyberCorpConstants.sol";
+import {IGovernedCompany} from "../interfaces/ICorporateGovernance.sol";
+import "./Voting.sol";
+
+interface IGovernedRegister {
+    function authorizePrinter(
+        address creator,
+        CyberCertData calldata data,
+        uint128 c,
+        uint128 s,
+        uint64 deadline,
+        uint256 epoch
+    ) external;
+    function defineSecurityClass(SecurityClass classType, string calldata uri, address extension, bytes calldata data)
+        external
+        returns (uint256);
+    function updateSecurityClass(
+        uint256 id,
+        SecurityClass classType,
+        string calldata uri,
+        address extension,
+        bytes calldata data
+    ) external;
+    function assignPrinterScope(address printer, uint256 classId, uint256 seriesId) external;
+    function createPrinterForClass(
+        string[] calldata ledger,
+        string calldata name,
+        string calldata ticker,
+        string calldata uri,
+        SecuritySeries displaySeries,
+        address extension,
+        bytes calldata data,
+        uint256 classId,
+        uint256 seriesId
+    ) external returns (address);
+    function upgradeCertPrinterBeaconImplementation(address implementation) external;
+    function upgradeScripBeaconImplementation(address implementation) external;
+}
+
+interface ICompanyUpgrade {
+    function upgradeToAndCall(address implementation, bytes calldata data) external payable;
+}
+
+/// @dev Typed dispatch only. An approved payload cannot call a user-selected contract or selector.
+library CorporateActions {
+    enum Kind {
+        ClassCap,
+        SeriesCap,
+        DefineClass,
+        DefineSeries,
+        UpdateClass,
+        Reassign,
+        CreatePrinter,
+        VotingRate,
+        Conversion,
+        Policy,
+        ReplaceBody,
+        Upgrade,
+        Split
+    }
+    enum Component {
+        Company,
+        Issuance,
+        Deals,
+        Rounds,
+        Capitalization,
+        Governance,
+        PrinterBeacon,
+        ScripBeacon
+    }
+    enum Mode {
+        Immediate,
+        Timelock,
+        OfficerConfirmed
+    }
+    enum Proposers {
+        Body,
+        Officers,
+        Holders,
+        AnyAuthorized
+    }
+
+    struct Policy {
+        bool body;
+        bool withdrawal;
+        bool proposerCancel;
+        bool bodyCancel;
+        Mode mode;
+        Proposers proposers;
+        uint64 delay;
+        Voting.Requirement[] requirements;
+    }
+
+    struct Limit {
+        uint128 id;
+        CapitalizationManager.Status status;
+        uint256 authorized;
+    }
+
+    struct ClassTerms {
+        uint128 id;
+        SecurityClass classType;
+        string uri;
+        address extension;
+        bytes data;
+    }
+
+    error BadAction();
+
+    function validate(Kind kind, Policy memory policy) external pure {
+        if (
+            (!policy.body && policy.requirements.length == 0) || policy.requirements.length > 8
+                || (policy.mode == Mode.Timelock) != (policy.delay != 0)
+        ) revert BadAction();
+        if (
+            kind == Kind.ReplaceBody
+                && (
+                    policy.body || policy.bodyCancel || policy.proposerCancel || policy.proposers != Proposers.Holders
+                        || policy.mode != Mode.Immediate
+                )
+        ) revert BadAction();
+        for (uint256 i; i < policy.requirements.length; ++i) {
+            Voting.validate(policy.requirements[i]);
+            for (uint256 j; j < i; ++j) {
+                if (policy.requirements[i].group == policy.requirements[j].group) revert BadAction();
+            }
+        }
+    }
+
+    function target(IGovernedCompany company, Kind kind, bytes memory data) public view returns (address) {
+        if (kind == Kind.Upgrade) {
+            (Component component,,) = abi.decode(data, (Component, address, bytes));
+            if (component == Component.Company) return address(company);
+            if (component == Component.Capitalization) return company.capitalizationManager();
+            if (component == Component.Governance) return address(this);
+            if (component == Component.Deals) return company.dealManager();
+            if (component == Component.Rounds) return company.roundManager();
+            return company.issuanceManager();
+        }
+        if (
+            kind == Kind.ClassCap || kind == Kind.SeriesCap || kind == Kind.DefineSeries || kind == Kind.Conversion
+                || kind == Kind.Split
+        ) return company.capitalizationManager();
+        if (kind == Kind.CreatePrinter || kind == Kind.DefineClass || kind == Kind.UpdateClass || kind == Kind.Reassign)
+        {
+            return company.issuanceManager();
+        }
+        if (kind == Kind.ReplaceBody) return address(company);
+        return address(this);
+    }
+
+    function execute(
+        IGovernedCompany company,
+        Voting.Book storage book,
+        Kind kind,
+        bytes memory data,
+        uint256 id,
+        uint64 deadline,
+        uint256 epoch
+    ) external {
+        CapitalizationManager cm = CapitalizationManager(company.capitalizationManager());
+        IGovernedRegister im = IGovernedRegister(company.issuanceManager());
+        if (kind == Kind.ClassCap || kind == Kind.SeriesCap) {
+            Limit memory limit = abi.decode(data, (Limit));
+            if (kind == Kind.ClassCap) cm.declareClassCap(limit.id, limit.status, limit.authorized, id);
+            else cm.declareSeriesCap(limit.id, limit.status, limit.authorized, id);
+        } else if (kind == Kind.Split) {
+            cm.prepareSplit(abi.decode(data, (CapitalizationManager.SplitTerms)), id);
+        } else if (kind == Kind.DefineSeries) {
+            (Limit memory limit, uint128 parent) = abi.decode(data, (Limit, uint128));
+            cm.defineSeries(limit.id, parent, limit.status, limit.authorized, id);
+        } else if (kind == Kind.DefineClass) {
+            (ClassTerms memory terms, Limit memory limit, uint64 num, uint64 den) =
+                abi.decode(data, (ClassTerms, Limit, uint64, uint64));
+            uint256 created = im.defineSecurityClass(terms.classType, terms.uri, terms.extension, terms.data);
+            if (created != limit.id || created != terms.id) revert BadAction();
+            cm.declareClassCap(created, limit.status, limit.authorized, id);
+            Voting.setRate(book, Voting.Rate(Voting.Scope(false, terms.id), 0, 0, num, den), cm);
+        } else if (kind == Kind.UpdateClass) {
+            ClassTerms memory terms = abi.decode(data, (ClassTerms));
+            im.updateSecurityClass(terms.id, terms.classType, terms.uri, terms.extension, terms.data);
+        } else if (kind == Kind.Reassign) {
+            (address printer, uint128 c, uint128 s) = abi.decode(data, (address, uint128, uint128));
+            im.assignPrinterScope(printer, c, s);
+        } else if (kind == Kind.CreatePrinter) {
+            (CyberCertData memory p, uint128 c, uint128 s, address creator) =
+                abi.decode(data, (CyberCertData, uint128, uint128, address));
+            if (creator != address(0)) {
+                im.authorizePrinter(creator, p, c, s, deadline, epoch);
+            } else {
+                im.createPrinterForClass(
+                    p.defaultLegend, p.name, p.symbol, p.uri, p.securitySeries, p.extension, p.seriesData, c, s
+                );
+            }
+        } else if (kind == Kind.VotingRate) {
+            Voting.setRate(book, abi.decode(data, (Voting.Rate)), cm);
+        } else if (kind == Kind.Conversion) {
+            (Voting.Scope memory source, uint128 dest, uint64 num, uint64 den) =
+                abi.decode(data, (Voting.Scope, uint128, uint64, uint64));
+            cm.setConversion(source.series, source.id, dest, num, den, id);
+        } else if (kind == Kind.ReplaceBody) {
+            company.nominateGoverningBody(abi.decode(data, (address)), deadline, epoch);
+        } else if (kind == Kind.Upgrade) {
+            (Component component, address implementation, bytes memory init) =
+                abi.decode(data, (Component, address, bytes));
+            address proxy = target(company, kind, data);
+            if (proxy.code.length == 0 || implementation.code.length == 0) revert BadAction();
+            if (component == Component.PrinterBeacon || component == Component.ScripBeacon) {
+                if (init.length != 0) revert BadAction();
+                if (component == Component.PrinterBeacon) im.upgradeCertPrinterBeaconImplementation(implementation);
+                else im.upgradeScripBeaconImplementation(implementation);
+            } else {
+                ICompanyUpgrade(proxy).upgradeToAndCall(implementation, init);
+            }
+        } else {
+            revert BadAction();
+        }
+    }
+}

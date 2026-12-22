@@ -42,6 +42,8 @@ except with the express prior written permission of the copyright holder.*/
 pragma solidity 0.8.28;
 
 import "./libs/auth.sol";
+import {GovernedFormation} from "./governance/GovernedFormation.sol";
+import {CompanyGovernance} from "./governance/CompanyGovernance.sol";
 import "openzeppelin-contracts-upgradeable/proxy/utils/Initializable.sol";
 import "openzeppelin-contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "./interfaces/ICyberCorpSingleFactory.sol";
@@ -140,6 +142,7 @@ contract CyberCorp is Initializable, BorgAuthACL, UUPSUpgradeable, ICyberCorp
         address _upgradeFactory,
         address _roundManager
     ) public initializer {
+        initializingFactory = msg.sender;
         __BorgAuthACL_init(_auth);
 
         cyberCORPName = _cyberCORPName;
@@ -181,6 +184,8 @@ contract CyberCorp is Initializable, BorgAuthACL, UUPSUpgradeable, ICyberCorp
     /// @dev Only callable by owner
     /// @param _issuanceManager New issuance manager contract address
     function setIssuanceManager(address _issuanceManager) external onlyOwner() {
+        // No live manager replacement without a verified migration of the existing book.
+        if (governanceManager() != address(0)) revert CompanyGovernance.Unauthorized();
         address oldIssuanceManager = issuanceManager;
         issuanceManager = _issuanceManager;
         emit IssuanceManagerUpdated(issuanceManager, oldIssuanceManager);
@@ -190,6 +195,8 @@ contract CyberCorp is Initializable, BorgAuthACL, UUPSUpgradeable, ICyberCorp
     /// @dev Only callable by owner
     /// @param _dealManager New deal manager contract address
     function setDealManager(address _dealManager) external onlyOwner() {
+        // No live manager replacement without a verified migration of the existing book.
+        if (governanceManager() != address(0)) revert CompanyGovernance.Unauthorized();
         address oldDealManager = dealManager;
         dealManager = _dealManager;
         emit DealManagerUpdated(dealManager, oldDealManager);
@@ -199,6 +206,8 @@ contract CyberCorp is Initializable, BorgAuthACL, UUPSUpgradeable, ICyberCorp
     /// @dev Only callable by owner
     /// @param _roundManager New round manager contract address
     function setRoundManager(address _roundManager) external onlyOwner() {
+        // No live manager replacement without a verified migration of the existing book.
+        if (governanceManager() != address(0)) revert CompanyGovernance.Unauthorized();
         address oldRoundManager = roundManager;
         roundManager = _roundManager;
         emit RoundManagerUpdated(roundManager, oldRoundManager);
@@ -379,16 +388,90 @@ contract CyberCorp is Initializable, BorgAuthACL, UUPSUpgradeable, ICyberCorp
         return ICyberCorpExtension(extension).getExtensionURI(extensionData);
     }
 
-    // ========================
-    // UUPSUpgradeable
-    // ========================
+    // Transient authorization cannot survive a transaction or be acquired on a v5 upgrade.
+    address transient private initializingFactory;
 
-    /// @notice UUPS upgrade authorization
-    /// @dev MetaLeX releases new versions through the factory's reference implementation,
-    /// and the CyberCorp owner can decide if or when he wants to perform the upgrade
+    function configureFormation(bytes32 salt, bytes calldata config) external returns (bytes32,uint64) {
+        if (msg.sender != initializingFactory || governanceManager() != address(0)) revert CompanyGovernance.Unauthorized();
+        delete initializingFactory;
+        return GovernedFormation.configure(salt,config,companyOfficers[0].eoa);
+    }
+
+    /// @notice Submit the exact formation offer after acceptance, consuming its authorization.
+    function completeGovernedOffer(bytes calldata terms, bytes calldata signature)
+        external returns (bytes32 agreementId, uint256[] memory certIds)
+    {
+        return GovernedFormation.completeOffer(terms,signature);
+    }
+
+    function formationHash() external view returns (bytes32) {
+        return CompanyGovernance.layout().formation;
+    }
+
+    function formationPending() public view returns (bool) {
+        return CompanyGovernance.layout().formation != bytes32(0) && !governanceActive();
+    }
+
+    function governanceManager() public view returns (address) { return CompanyGovernance.layout().governance; }
+    function capitalizationManager() external view returns (address) { return CompanyGovernance.layout().capitalization; }
+    function governingBody() public view returns (address) { return CompanyGovernance.layout().body; }
+    function governanceActive() public view returns (bool) { return governingBody() != address(0); }
+
+    function pendingGoverningBody() external view returns (address, bytes32, uint64) {
+        CompanyGovernance.Layout storage s = CompanyGovernance.layout();
+        return (s.incoming,s.configuration,s.deadline);
+    }
+
+    function isGovernanceOfficer(address caller) public view returns (bool) {
+        return AUTH.userRoles(caller) >= AUTH.OWNER_ROLE() && _isOfficerAtOtherIndex(caller,type(uint256).max);
+    }
+
+    function isGovernanceConfigurator(address caller) public view returns (bool) {
+        // Formations grant 200 to the listed officer. A bare factory or manager role is insufficient.
+        if (formationPending()) {
+            return caller == address(this) && isGovernanceOfficer(CompanyGovernance.layout().foundingOfficer);
+        }
+        return !governanceActive() && isGovernanceOfficer(caller);
+    }
+
+    modifier onlyConfigurator() {
+        if (!isGovernanceConfigurator(msg.sender)) revert CompanyGovernance.Unauthorized();
+        _;
+    }
+
+    function installGovernance(address[2] calldata factories, address[2] calldata references, bytes32 salt)
+        external onlyConfigurator
+    {
+        CompanyGovernance.install(factories,references,salt);
+    }
+
+    function activationHash(address incoming, bytes32 evidence, uint64 deadline) external view returns (bytes32) {
+        return CompanyGovernance.configuration(incoming,evidence,deadline);
+    }
+
+    function proposeGovernance(address incoming, bytes32 evidence, uint64 deadline, bytes32 expected)
+        external onlyConfigurator
+    {
+        CompanyGovernance.propose(incoming,evidence,deadline,expected);
+    }
+
+    function nominateGoverningBody(address incoming, uint64 deadline, uint256 epoch) external {
+        CompanyGovernance.nominate(incoming,deadline,epoch);
+    }
+
+    function acceptGoverningBody(bytes32 configuration) external {
+        CompanyGovernance.accept(configuration);
+        if (CompanyGovernance.layout().founder.length != 0) GovernedFormation.issueFounder();
+    }
+
+    /// @dev Activation replaces the existing owner approval with the company governance decision.
+    /// Both paths retain the reference implementation check.
     function _authorizeUpgrade(
         address newImplementation
-    ) internal override onlyOwner {
+    ) internal view override {
+        if (governanceActive() || formationPending()) {
+            if (msg.sender != governanceManager()) revert CompanyGovernance.Unauthorized();
+        } else AUTH.onlyRole(AUTH.OWNER_ROLE(),msg.sender);
         if(
             ICyberCorpSingleFactory(upgradeFactory).getRefImplementation() != newImplementation) {
             revert NotRefImplementation();
