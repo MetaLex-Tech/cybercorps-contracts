@@ -19,6 +19,7 @@ have one. Do not assume another checkout's files are present here.
 
 ## Shared tasks
 
+- [Control agreement encumbrances](tasks/control-agreement-encumbrance.md): specification revised for v5 and legally reviewed (revision 3), 2026-12-23; contract implementation awaits owner approval.
 - [SAFE LET image upgrade scripts](tasks/safe-let-image-upgrade.md): November 11;
   four-chain renderer deployment and Safe batch preparation, locally validated,
   uncommitted, no live deployment.
