@@ -14,6 +14,7 @@ This is the shared record for MetaLeX Pro and MetaLeX Labs. Cite an ID such as [
 | [Voting and approval](#voting-and-approval) | GOV | Who counts, how much and when? |
 | [Capitalization and splits](#capitalization-and-splits) | CAP, OPS | What can be issued or changed? |
 | [Authority and trust](#authority-and-trust) | AUTH, TRUST | Who can act and whose statements must we trust? |
+| [Encumbrances](#encumbrances) | ENC | Who controls encumbered units, and until when? |
 | [Deployment scope](#deployment-scope) | TECH | Which deployment governs? |
 | [Evidence and change control](#evidence-and-change-control) | All | What remains open, who can approve changes and what ships? |
 
@@ -196,6 +197,40 @@ Only applies to an issuer that adopts the optional investor veto in [§5.2](../n
 - **Pro** reviews the grant, operative provision, permitted certifier, succession and effective-time terms. Retain the supporting evidence privately.
 - **Product** shows who can certify, what the company is trusting, the effect on pending actions and the recorded outcome. Disclose the procedure for an unavailable certifier or a disputed statement.
 - **Protocol** checks the original grant and current authority, records the grant version, provision reference, certifier, evidence hash and dates onchain, and ends only the named right once. Test unauthorized changes, duplicate certification and pending proposals. Preserve [AUTH-002](#auth-002). This authority is distinct from an officer's confirmation under [TRUST-002](#trust-002) and a meeting result under [TRUST-003](#trust-003).
+
+## Encumbrances
+
+These entries support the proposed [control agreement encumbrance](../notes/plans/control-agreement-encumbrance-spec.md). It is optional and not implemented.
+
+### ENC-001
+
+**Consent of all three parties · Invariant · Protocol · Proposed**
+
+An encumbrance starts only after the registered owner, the secured party and the company each accept the same recorded terms. Test each missing acceptance, a changed owner, a passed deadline and terms that differ from those accepted. The submitter must not be able to choose any term that a party did not see.
+
+### ENC-002
+
+**Issuer cannot remove encumbered units · Invariant · Protocol · Proposed**
+
+Only release or foreclosure under the accepted terms reduces encumbered units. No company role may transfer, reassign, void, scripify or reduce them. Test every register entry point, including void and reissue, and a company whose components are on different versions. An upgrade by the company owner to a factory implementation remains a trust assumption.
+
+### ENC-003
+
+**Default and repayment reports · Trust assumption · Pro · Proposed**
+
+If the terms name an attestor, the parties rely on it to report default or repayment truthfully. Identify the attestor, the fact and its evidence in the control agreement. Test a report for another encumbrance and an unavailable attestor. If the terms set no trigger, the contract does not check default at all, and limits on the secured party are contractual.
+
+### ENC-004
+
+**Authority to pledge · Legal prerequisite · Pro · Proposed**
+
+The company's acceptance does not show that a required Board consent, waiver or securities law exemption exists. Review the governing documents, transfer restrictions and control agreement before acceptance. Test common stock whose bylaws require Board consent for a pledge.
+
+### ENC-005
+
+**Custody of the secured party's key · Operational requirement · Product · Proposed**
+
+Whoever controls the secured party's address controls release and, once the trigger is met, foreclosure. Loss of the key can leave units locked if the terms have no release condition or expiry. Recommend a multisig wallet and a notice period, and show the consequence before acceptance.
 
 ## Deployment scope
 
