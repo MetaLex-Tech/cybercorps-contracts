@@ -148,8 +148,8 @@ their own workflow under [Board approvals](#board-approvals).
 If creating a document is interrupted, the dialog tells you what it
 knows and does not let you submit twice:
 
-* **BoardRoom link needs recovery** means the registry transaction
-  succeeded but the archive link was not saved. Use **Retry BoardRoom
+* **boardRoom link needs recovery** means the registry transaction
+  succeeded but the archive link was not saved. Use **Retry boardRoom
   link**, or copy the agreement ID and use **Attach existing**, which
   then offers **Finish recovery** for that exact agreement.
 * **Outcome unknown** means your wallet may have sent the transaction but

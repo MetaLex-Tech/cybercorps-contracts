@@ -2,13 +2,13 @@
 description: Run a raise as an issuer or invest in one, from the first draft to the issued security
 ---
 
-# cyberRAISE
+# cyberRaise
 
-**cyberRAISE** (`cyberraise.metalex.tech`) is the fundraising app:
+**cyberRaise** (`cyberraise.metalex.tech`) is the fundraising app:
 companies create and run their rounds here, and investors invest. The
 cyberCORPs app's **cyberRaise** sidebar item opens it.
 
-![cyberRAISE](../.gitbook/assets/webapp/cyberraise-home.png)
+![cyberRaise](../.gitbook/assets/webapp/cyberraise-home.png)
 
 ## SAFE round in USDC
 
@@ -228,23 +228,23 @@ claims**; investors pay nothing, and rejected bids are never charged (see
 
 > **Under the hood.** A round is created on your cyberCORP's
 > [`RoundManager`](../reference/contracts/RoundManager.md). The
-> contract-level walkthrough (building the round, taking EOIs, allocating
-> and closing) is
-> [Run a cyberRAISE round](../how-to/run-a-cyberraise-round.md).
+> contract-level walkthrough (building the round, taking expressions of
+> interest, allocating and closing) is
+> [Run a cyberRaise round](../how-to/run-a-cyberraise-round.md).
 
 ### Manage your rounds
 
 The company's **rounds list** shows its active and closed rounds, each with
 its series, public or private label, structure, progress against target,
-and a flag when EOIs are waiting for you.
+and a flag when expressions of interest are waiting for you.
 
 Opening a round shows its **management view**: three summary cards (Round,
 Offer, Raised) and, for a founder-approval round, tables of **Pending
-Offers** (EOIs awaiting your decision), **Exploding Offers** (time-limited
-ones), **Completed Offers** (EOIs you have allocated) and **Issued
-Certificates** (the LETs the round has issued), with a checkbox that
+Offers** (expressions of interest awaiting your decision), **Exploding
+Offers** (time-limited ones), **Completed Offers** (the ones you have
+allocated) and **Issued LETs**, with a checkbox that
 reveals expired and rejected offers. A first-come round needs no review, so
-it shows completed tickets and issued certificates.
+it shows completed tickets and issued LETs.
 
 The view also offers **Investor view**, **Edit Pitchdeck** (once you are
 signed in) and, if you allowed early close, **Close Round**. A round that
@@ -286,8 +286,8 @@ active class terms before the ticket can be signed:
    officer wallet of the company, and **Approve class terms with wallet** is
    a free signature.
 4. Link a LET contract. Either choose a compatible existing one and **Link
-   selected printer**, or **Prepare a new printer** and **Deploy reviewed
-   printer**, which is a transaction. If the deployment is interrupted,
+   selected LET contract**, or **Prepare a new LET contract** and **Deploy
+   reviewed LET contract**, which is a transaction. If the deployment is interrupted,
    paste its transaction hash and **Check transaction and finish linking**
    instead of deploying again.
 5. **Return to ticket and sign** takes you back to the ticket with your
@@ -303,9 +303,9 @@ rules. After you sign a ticket, a change to its template, the company, the
 network, the class terms, the LET contract or your wallet invalidates the
 signature, and the app asks you to review and sign again.
 
-### Allocate or reject an EOI
+### Allocate or reject an offer
 
-**Review** on a pending offer opens the EOI: the investor's profile and bio,
+**Review** on a pending offer opens the expression of interest: the investor's profile and bio,
 the offer (minimum and maximum amount, their message, any expiry), the
 agreement details, their trading activity and their LeXcheX accreditation
 status. You then either:
@@ -322,7 +322,7 @@ check fails (the offer is already allocated, the escrow belongs to another
 investor, the version is unsupported), it tells you before you sign and
 sends no transaction that would revert.
 
-> **Under the hood.** Allocating an EOI releases the investor's escrowed
+> **Under the hood.** Allocating an offer releases the investor's escrowed
 > funds to the company and mints their security as a LET through the
 > [`IssuanceManager`](../reference/contracts/IssuanceManager.md). Each
 > party's legal agreement is anchored in the
@@ -330,13 +330,13 @@ sends no transaction that would revert.
 
 ### Close a round
 
-**Close Round** is a single transaction. It stops new EOIs at once, and you
-can still review and allocate the EOIs already submitted. When a round hits
+**Close Round** is a single transaction. It stops new offers at once, and you
+can still review and allocate the offers already submitted. When a round hits
 its cap, the app prompts you to **initialize the next round**.
 
 ### Review a term sheet with GAIBE
 
-**Term sheet** in the sidebar, or **Review a term sheet** on the cyberRAISE
+**Term sheet** in the sidebar, or **Review a term sheet** on the cyberRaise
 home page, opens *Term sheet review*. Upload one financing term sheet as a
 PDF of up to about 3 MB, and GAIBE reads it and returns a report:
 
@@ -424,7 +424,8 @@ Then:
 
 1. **Sign the agreement**, a free signature.
 2. **Approve the payment token** if needed, an onchain transaction.
-3. **Submit**, the onchain transaction that places your EOI.
+3. **Submit**, the onchain transaction that places your expression of
+   interest.
 
 In a founder-approval round, your maximum amount stays in escrow until the
 founder accepts your offer or the round closes, and any unused remainder
@@ -443,7 +444,7 @@ An upgrade within the same major version keeps your signature valid. The
 app refuses to submit to a round whose manager reports a version it does
 not support.
 
-> **Under the hood.** Your EOI is an EIP-712-signed offer recorded on the
+> **Under the hood.** Your expression of interest is an EIP-712-signed offer recorded on the
 > [`RoundManager`](../reference/contracts/RoundManager.md). Until the round
 > resolves, your funds sit in an onchain escrow that MetaLeX does not hold
 > and no one can override (see
@@ -455,7 +456,7 @@ not support.
 
 ### Recover an interrupted investment
 
-After a reload, the app retains submitted or unresolved EOI and allocation
+After a reload, the app retains submitted or unresolved investment and allocation
 attempts. Review the saved transaction and current chain result before
 starting again. A timeout, a wallet error without a hash or an incomplete
 response can leave the outcome unknown. The recovery prompt can require
@@ -463,25 +464,25 @@ another review; it does not authorize a second investment merely because
 the first result was not displayed. Eligibility conditions and live round
 economics are rechecked before a new wallet request.
 
-### Track your investments in the portfolio
+### Track your investments in My Holdings
 
-**My Portfolio** shows your **pending investments** (EOIs awaiting a
-decision, with their expiry), your **closed investments**, the securities
-you hold (**Owned Securities**) and any scrip (**Owned Scrips**).
-Checkboxes reveal voided, expired and rejected entries. If an EOI expires
-unanswered, **Recall** returns your escrowed funds.
+**My Holdings** shows your **Pending Investments** (offers awaiting a
+decision, with their expiry), your **Closed Investments**, the **LETs**
+you hold and any scrip (**Your scrip**).
+Checkboxes reveal voided, expired and rejected entries. If an offer expires
+unanswered, **Recall funds** returns your payment from escrow.
 
-The portfolio is also where you scripify a LET, transfer LETs and scrip,
-and request re-certification ([For holders](holders.md) walks through
+My Holdings is also where you scripify a LET, transfer LETs and scrip,
+and ask to convert scrip into a LET ([For holders](holders.md) walks through
 each), and where you bridge ACE-round tokens to Solana (see
 [the Solana bridge](ace.md#the-solana-bridge)).
 
 ## v4 and v5 companies
 
 On Ethereum, Base and Arbitrum, a new company is a v5 company, including
-one created inside a cyberRAISE flow. An existing company keeps the version
+one created inside a cyberRaise flow. An existing company keeps the version
 it was deployed with until its owners upgrade it from the cyberCORPs app
-(see [Run your company](company.md)). cyberRAISE supports both. It reads
+(see [Run your company](company.md)). cyberRaise supports both. It reads
 the version of the specific company and contract it is about to use, never
 assumes one for the whole chain, and refuses an unknown version, or one
 newer than it supports, with a visible message.
@@ -506,7 +507,7 @@ says whether it matches the reference its factory publishes.
 
 MetaLeX staff have an admin console at `/console` on any of the app
 subdomains, open only to an allowlist of admin wallets. The parts that
-touch cyberRAISE:
+touch cyberRaise:
 
 * **Raises** is a read-only explorer of every raise on the platform,
   structured rounds and ticket-by-ticket deals, across every cyberCORP and
@@ -515,7 +516,7 @@ touch cyberRAISE:
   its full terms, documents and participations, including each
   participation's **signed legal document** with its parties and signature
   status.
-* **cyberCERTs** is a read-only list of every LET issued on the platform,
+* **Ledger Entry Tokens** is a read-only list of every LET issued on the platform,
   grouped by company.
 * **Templates** is where staff register and approve custom templates, for
   one company or for all, which then appear in the ticket-type step of

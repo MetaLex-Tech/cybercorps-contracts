@@ -4,7 +4,7 @@ description: Equity awards with onchain vesting, covering options, RSUs and rest
 
 # Token grants and onchain vesting
 
-The **grants** area issues equity awards to service providers (stock
+The **Grants** area issues equity awards to service providers (stock
 options, RSUs and restricted stock) and escrows them onchain in
 **MetaVesT**, so the chain enforces the vesting schedule. The recipient
 signs the award agreement in **cyberSign**, and the award appears on the
@@ -130,7 +130,7 @@ selected wallet must differ from the company wallet that controls grants,
 because an award agreement cannot have the same wallet on both sides.
 Link a separate personal wallet for the recipient. The company's
 issuance manager must also be a build with the scrip vault and
-recertification that let a grantee settle vested scrip into shares. On
+the scrip conversion that let a grantee settle vested scrip into shares. On
 an older build the checklist says "Upgrade the company's contracts
 before escrowing grants.", and the grantee's cyberSign page applies the
 same check and refuses with "The award can't be created". Before
@@ -174,12 +174,12 @@ Each row has one primary action for its stage, plus a menu:
 * **Sync cap table**: mirrors onchain events (exercises, withdrawals,
   buybacks, terminations) into the cap table. It runs once automatically
   when drift is detected.
-* **Backing certificate…**: for a grant funded from a company-held LET
+* **Backing LET…**: for a grant funded from a company-held LET
   instead of a plan reserve (for a founder, typically a LET in the name
   of the company FBO the founder), links the live LET of exactly the
   grant's size whose scrip funds the grant. The cap table then counts
   those shares once, on the grant, and the row notes the nominee holding
-  or warns "⚠ backing cert #N left the company wallet" if the LET moves.
+  or warns "⚠ backing LET #N left the company wallet" if the LET moves.
   **Unlink** reverses it.
 * **Copy signing link**, **Open in cyberSign** and **Vesting chart**:
   navigation and handoff.
@@ -258,14 +258,14 @@ All actions run from the recipient's own wallet:
   buyback left in the award.
 
 Claimed shares arrive in your wallet as scrip. To turn them into a
-registered holding, convert them back into a LET from My Portfolio (see
+registered holding, convert them back into a LET from My Holdings (see
 [For holders](holders.md#convert-scrip-back-into-a-let)).
 
 Each card shows its deadlines: an option's closing exercise window counts
 down in days, and a terminated RSA shows the date from which the company
 can repurchase. Grants that are fully vested, claimed and settled move to
 an archive list. If you also hold positions and LETs, the same view is
-embedded in [My holdings](holders.md).
+embedded in [My Holdings](holders.md).
 
 > **Under the hood.** Each corp gets its own MetaVesT controller,
 > deployed once from a factory. An award maps to a MetaVesT allocation

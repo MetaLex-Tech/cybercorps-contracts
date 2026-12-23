@@ -1,5 +1,5 @@
 ---
-description: "Set up a company's security classes and series, issue Ledger Entry Tokens (LETs), enable scrip and approve de-scripification"
+description: "Set up a company's security classes and series, issue Ledger Entry Tokens (LETs), enable scrip and approve conversion of scrip into LETs"
 ---
 
 # Tokenization Hub
@@ -17,7 +17,7 @@ securities ledger (MetaLeX-form bylaws call it the Tokenized Stock Ledger
 System), they form part of that ledger. The app does not infer that
 legal status from tokenization.
 
-Three buttons sit at the top of the Hub: **Cap Table**, **Add class or
+Three buttons sit at the top of the Hub: **capTable**, **Add class or
 series** and **+ Issue security**.
 
 > **Under the hood.** Each class or series has its own LET contract, a
@@ -39,7 +39,7 @@ or **Record legal identity**. Each class or series panel shows:
 * its **Registered units** and status, including whether scrip is
   enabled;
 * its **Class delivery permission**;
-* if scrip is enabled, the scrip ratio, the de-scrip threshold, and how
+* if scrip is enabled, the scrip ratio, the minimum for conversion into a LET, and how
   much of the class is held as LETs and how much as scrip;
 * an **Ownership State** summary of active LETs and registered holders,
   with any it could not resolve counted separately, and the
@@ -98,7 +98,7 @@ through three steps, and only the last one is onchain:
    the Reg D or Reg S variant of a SAFE), a **Token name** and
    **Ticker** (both prefilled), and the certificate document, uploaded as
    a PDF or given as a URI. **Save tokenization settings** saves them.
-3. **Review and deploy**: **Deploy printer** sends the transaction that
+3. **Review and deploy**: **Deploy LET contract** sends the transaction that
    deploys the LET contract. If the wallet's result is lost, paste the
    **Transaction hash from your wallet** and choose **Check transaction
    and finish linking**.
@@ -172,7 +172,7 @@ enabled. Expanding a security shows:
 * its scrip holders.
 
 Tick **hide VOIDed positions** to hide voided LETs. When a holder has
-requested de-scripification, a banner prompts you to review it. Opening
+asked to convert scrip into a LET, a banner prompts you to review it. Opening
 a LET shows its certificate page, where the company's owners and the
 current holder can **Download PDF**. The holder's side of these pages is
 in [For holders](holders.md).
@@ -185,10 +185,10 @@ Configuration** asks for:
 * the **scrip ratio**: how many scrip tokens equal one share. The ratio
   is permanent, and a confirmation step repeats the exact ratio back to
   you before anything is deployed.
-* the **de-scrip threshold**: the minimum amount of scrip that can be
-  converted back into a LET. You can adjust it later.
-* **De-scrip Configuration**, fixed to **Founder Approval**: registered
-  holders de-scripify automatically, and new holders need your approval.
+* the **Minimum for conversion into a LET**: the smallest amount of scrip
+  that can be converted back into a LET. You can adjust it later.
+* **Conversion of scrip into LETs**, fixed to **Founder Approval**:
+  registered holders convert without your approval, and new holders need it.
   The **Auto** option is shown but cannot be selected.
 * **Who can scripify**: see
   [Choose who can scripify](#choose-who-can-scripify).
@@ -207,13 +207,13 @@ scripifying." and links to the
 > [`CyberScrip`](../reference/contracts/CyberScrip.md) ERC-20 for the
 > class through the IssuanceManager (`deployCyberScrip`). Holders can
 > then convert LET units to scrip and back. Partial scripification, the
-> scrip ratio and the two recertification paths are covered in
+> scrip ratio and the two ways to convert scrip back are covered in
 > [Scripify and settle a secondary trade](../how-to/scripify-and-settle.md).
 
 ## Choose who can scripify
 
 On the Scrip Configuration screen, **Who can scripify** offers "Only
-whitelisted certificates can be scripified (recommended for private
+whitelisted LETs can be scripified (recommended for private
 shares)", checked by default. The whitelist starts with the LETs the cap
 table links as a stock plan's reserve in this class. Without a
 whitelist, any holder of record can turn shares into transferable scrip,
@@ -228,12 +228,12 @@ scrip. Each change is an onchain transaction, on v4 and v5 companies
 alike. A holder who tries to scripify an unlisted LET is told that a
 company officer must add it first.
 
-## Approve de-scripification
+## Approve scrip conversion into a LET
 
 A holder who already holds a LET of the class converts scrip back
 without your approval. A scrip holder who is not yet a registered holder
-sends a de-scripification request instead, and a banner in the Hub
-prompts you to review it. **Approve De-scripification** pre-fills the
+asks to convert scrip into a LET instead, and a banner in the Hub
+prompts you to review it. **Approve scrip conversion into a LET** pre-fills the
 holder and share amount, and you complete and sign the certificate
 details and confirm. The holder then becomes a registered holder.
 

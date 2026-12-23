@@ -92,7 +92,7 @@ An upgrade to one of them reaches every company that uses it, with no
 opt-in. A company's owner can point its IssuanceManager at a different URI
 builder with `setUriBuilder`.
 
-The reference apps (the cyberCORPs app, cyberRAISE, ACE, cyberSign and
+The reference apps (the cyberCORPs app, cyberRaise, ACE, cyberSign and
 LeXcheX onboarding) are MetaLeX's as well. Nothing in the contracts depends
 on them or on the services behind them, and any front end can call the
 contracts directly ([Integrate from a frontend](../how-to/integrate-from-frontend.md)).

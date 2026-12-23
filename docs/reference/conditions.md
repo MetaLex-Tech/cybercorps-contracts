@@ -5,7 +5,7 @@ description: Condition contracts that gate state transitions, including the seco
 # Conditions
 
 A **condition** is a contract that gates a state transition (issuance,
-scripification, de-scripification, deal close, round acceptance,
+scripification, conversion of scrip back into a LET, deal close, round acceptance,
 secondary settlement) on an onchain check. There are two interfaces:
 
 * the generic [`ICondition`](https://github.com/MetaLex-Tech/cybercorps-contracts/blob/develop/src/interfaces/ICondition.sol),
