@@ -36,15 +36,13 @@ Alice holds a LET for 100 units. She pledges 60 to a lender for a loan due June 
 | Foreclosure moves the NFT, using a transient flag to pass the gate | Decrement the holder's lot and issue a new lot, as v5 secondary sales do | No NFT moves. No bypass flag. No dependence on the holder's wallet. |
 | Encumbered lots skipped when scrip is redeemed | No change to scrip | Redeemed units arrive as free units. The encumbered count does not move. |
 | Agreement must carry matching text fields for cert, token and units; the admin chooses every other term | The holder proposes **all** terms in one transaction; lender and company accept that record | Revision 1 left the default condition, maturity and lender powers unsigned. That fails rule 2 (what) of the [attestation binding rule](../../specs/analysis/attestation%20binding%20rule.md). |
-| Holder may not be the company's officer | Allowed | In the MetaDAO credit facility the founder is both pledgor and the issuer's signatory. Revision 1 would refuse it. |
-| Default condition always required | Condition, maturity, both or neither | The Issuer Control Agreement is unconditional ("No Conditions; No Inquiry"). Limits on when to instruct are between lender and pledgor. |
+| Holder may not be the company's officer | Allowed | In a founder-owned company, the founder is often both the holder and the company's signatory. Revision 1 would refuse that pledge. |
+| Default condition always required | Condition, maturity, both or neither | Some lenders want the company's promise to be unconditional, with limits on when to instruct kept between lender and borrower. Case Study 2 of the PEB report describes that structure. |
 | Foreclosure fails if the agreement is later voided in the registry | Agreement checked at creation only | A holder and company could otherwise void an unfinalized, expired agreement to defeat the lien. |
-| Lender is fixed | Lender can transfer control to a new secured party that accepts | Loan assignment. The MetaDAO form passes these rights to a Business Transferee. |
+| Lender is fixed | Lender can transfer control to a new secured party that accepts | Loans are assigned. |
 | Company transfer hook ignored for every transferee | Lender always allowed; others must pass a condition fixed in the terms, if one was set | Stops a company from blocking foreclosure with a new hook, without dropping agreed transferee checks. |
 | Several ranked liens on the same LET | Several lenders on **different** units. Junior liens on the same units deferred | See [§8](#8-decisions-for-the-owner). |
 | Arbiter, oracle and repaid conditions as three contracts | One attested condition contract | They were the same contract with different names. |
-
-The legal forms have moved too. `issuer-control-agreement.json` in the webapp's MetaDAO Legal 2.0 pack already refers to a "Control Agreement Encumbrance" on a LET "until the cyberCORP Contract supports one". The term is said to be defined in the Governing Documents. A search of the pack found **no definition there**. Counsel should add one when this ships.
 
 ## 3. Contract changes requested
 
@@ -72,7 +70,7 @@ Unchanged: `IssuanceManagerStorage`, scrip, DealManager, RoundManager, the regis
 
 ### 3.3 Deployment (separate approval)
 
-New module, IssuanceManager implementation, LET library and LET implementation; new factory references; then each company's owner upgrades. v4 companies and companies that have not upgraded cannot create encumbrances, and the app must say so. If `DEPLOY_VERSION` changes from `"5"`, first fix exact-match checks. The MetaDAO launch preflight is recorded as refusing component references that report anything else.
+New module, IssuanceManager implementation, LET library and LET implementation; new factory references; then each company's owner upgrades. v4 companies and companies that have not upgraded cannot create encumbrances, and the app must say so. If `DEPLOY_VERSION` changes from `"5"`, first fix every check in the app and scripts that expects exactly that value.
 
 ### 3.4 Size check
 
@@ -120,7 +118,7 @@ A `TitleOnly` lot states in its metadata that it is held as collateral, and for 
 
 **Expiry (r3).** Zero means none, and that is the default. After `expiry`, anyone can request release. The secured party then has 30 days to object. An objection cancels the request and keeps the encumbrance. With no objection, anyone can release. Revision 2 released units at `expiry` without asking the lender. That was unsafe: §9-314(c) (when perfection by control ends) ends perfection once the lender loses control of an uncertificated security registered to the borrower, and a lender stayed by the borrower's bankruptcy could lose its collateral while barred from enforcing. The request process still frees units when the lender has lost its key.
 
-**Trigger.** Met if `maturity` has passed **or** `defaultCondition` returns true. If neither is set, the secured party can instruct at any time, as the current Issuer Control Agreement provides. No condition may depend on the registered owner's consent. The app must refuse a condition contract that the owner controls.
+**Trigger.** Met if `maturity` has passed **or** `defaultCondition` returns true. If neither is set, the secured party can instruct at any time. No condition may depend on the registered owner's consent. The app must refuse a condition contract that the owner controls.
 
 **Transferee.** The original secured party always passes. Anyone else, including a later secured party, must pass `transfereeCondition` if it is set.
 
@@ -167,13 +165,13 @@ The emptied lot can be voided with the existing `voidEmptyCerts`. Total units ne
 | **Bankruptcy** | The contract does not know that a borrower has filed. A lender can execute in violation of the automatic stay. | Lender's responsibility. App warns before each instruction. |
 | **Distributions** | Dividends go to the holder until registration. The contract does not redirect them. | Loan agreement |
 | **Lost lender key** | With no release condition or expiry, the units stay locked. With an expiry, they free 30 days after a request. | App warns. Recommend a Safe. |
-| **Stolen lender key** | A thief can foreclose if the trigger is met. The MetaDAO form lets the operator revoke an address before the issuer acts. Here nobody can stop it except the address itself. | Use a Safe and a notice period |
-| **Cancellation** | The MetaDAO form lets the lender instruct cancellation. This version only registers transfers. | Lender releases, then the company voids |
+| **Stolen lender key** | A thief can foreclose if the trigger is met. Nobody can stop it except the address itself, because the company does not review instructions. | Use a Safe and a notice period |
+| **Cancellation** | A lender may want to instruct cancellation or redemption. This version only registers transfers. | Lender releases, then the company voids |
 | **Scripified units** | Cannot be encumbered. Scrip in a lending pool gains no protection from this feature. | Redeem first |
 
 ## 8. Decisions for the owner
 
-1. **Junior liens on the same units.** Recommend deferring. Different units can already secure different lenders. Ranked liens need rules for partial release, and the current Issuer Control Agreement bars the issuer from following anyone else's transfer instructions without the lender's consent.
+1. **Junior liens on the same units.** Recommend deferring. Different units can already secure different lenders. Ranked liens need rules for partial release and for conflicting instructions from two lenders over the same units.
 2. **Reverting tracker.** Recommend accepting and disclosing. Skipping the tracker during foreclosure would leave its counts wrong.
 3. **Splits.** Recommend shipping without split support and disclosing it, then adding scaling of encumbered units to PR #234's split process. Until then a lender can hold up a split.
 4. **Order with PR #234.** Both change the LET library and IssuanceManager. Recommend landing #234 first and rebasing. Its split process also needs the change in decision 3.
@@ -243,7 +241,7 @@ The prototype and its sizes predate revision 3. The r3 calls go in the new modul
 
 Done 2026-12-23. This is an issue list for counsel, not an opinion. Section numbers are uniform UCC numbers as enacted in Delaware.
 
-**Read:** the final PEB report; Delaware UCC Articles 8 and 9 (the sections cited here); DGCL §§159, 160 and 202; Regulation U §§221.2 and 221.3; Rule 144(d) and (e); Securities Act §4(a)(7); Rule 12g5-1; 11 U.S.C. §362(a); 16 CFR §802.63; *Rubin v. United States*, 449 U.S. 424 (1981); the MetaDAO control, pledge and credit agreements; the bylaws and LLC templates.
+**Read:** the final PEB report; Delaware UCC Articles 8 and 9 (the sections cited here); DGCL §§159, 160 and 202; Regulation U §§221.2 and 221.3; Rule 144(d) and (e); Securities Act §4(a)(7); Rule 12g5-1; 11 U.S.C. §362(a); 16 CFR §802.63; *Rubin v. United States*, 449 U.S. 424 (1981); MetaLeX's bylaws and LLC templates.
 
 **Not reviewed:** the UCC Official Comments; case law on control or commercial reasonableness; enactments outside Delaware; non-U.S. issuers or parties; state lending licenses, usury and consumer credit law; broker-dealer status; tax; bankruptcy avoidance; CFIUS; control agreements used by other lenders.
 
@@ -283,4 +281,4 @@ Done 2026-12-23. This is an issue list for counsel, not an opinion. Section numb
 8. Voting after default, distributions, conversions, splits, new shares, and compromised keys.
 9. Recourse or nonrecourse, matching `carryHoldingPeriod`.
 
-The MetaDAO forms already cover items 2, 3 and 5 and most of 7 and 8. They do not define "Control Agreement Encumbrance". These are requirements for whatever documents the parties use, not a MetaLeX lending form.
+These are requirements for whatever documents the parties use, not a MetaLeX lending form.
