@@ -55,7 +55,7 @@ onchain is still a security.
 In April 2026 SEC staff issued guidance on covered user interface providers
 (File No. 4-894), creating a safe harbor for front-end operators that meet
 its conditions. It bears on anyone operating a front end that helps
-investors find issuers or trade, such as cyberRAISE, cyberTRADE, LiquiLeX or
+investors find issuers or trade, such as cyberRaise, cyberTRADE, LiquiLeX or
 ACE front ends. The contracts behave the same whichever safe harbor a
 front-end operator relies on.
 

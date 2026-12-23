@@ -2,7 +2,7 @@
 description: Create a SAFE round on a cyberCORP, take an investor's Expression of Interest, allocate it and close the round
 ---
 
-# Run a cyberRAISE round
+# Run a cyberRaise round
 
 This guide creates a SAFE round on a cyberCORP's `RoundManager`, takes an
 investor's Expression of Interest (EOI), allocates it and closes the round.

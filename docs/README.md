@@ -65,7 +65,7 @@ rest.
 | Product | What it does | Guide |
 |---|---|---|
 | **cyberCORPs app** | Form a company or bring an existing one onchain, then run its cap table, board, grants and securities. | [Run your company](webapp/company.md) |
-| **cyberRAISE** | Primary fundraising rounds: SAFEs, SAFTs, SAFTEs, token warrants and priced equity. | [cyberRAISE](webapp/cyberraise.md) |
+| **cyberRaise** | Primary fundraising rounds: SAFEs, SAFTs, SAFTEs, token warrants and priced equity. | [cyberRaise](webapp/cyberraise.md) |
 | **ACE** | Rounds paid in a token community's own token. | [ACE](webapp/ace.md) |
 | **cyberSign** | Propose and sign agreements with public or private documents and a stated onchain, offchain or mixed execution policy. | [cyberSign](webapp/cybersign.md) |
 | **LeXcheX** | Accredited-investor and compliance credentials attached to a wallet. | [LeXcheX](webapp/lexchex.md) |

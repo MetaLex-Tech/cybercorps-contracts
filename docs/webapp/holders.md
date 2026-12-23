@@ -1,20 +1,20 @@
 ---
-description: My holdings, LET pages and PDFs, transfers, scripify, conversion back from scrip and private sale drafts, from the holder's side
+description: My Holdings, LET pages and PDFs, transfers, scripify, conversion back from scrip and private sale drafts, from the holder's side
 ---
 
 # For holders: your securities
 
 This page is for employees, advisors and investors who hold securities
-issued through MetaLeX. Two surfaces serve them, each reading different
-records:
+issued through MetaLeX. **My Holdings** (`cybercorps.metalex.tech`)
+serves them all, and the sidebars of the cyberCORPs and cyberRaise apps
+both open it. It shows two kinds of records:
 
-* **My holdings** (`cybercorps.metalex.tech`) is the stakeholder portal.
-  It shows the positions a company's cap table records for you, your
-  Ledger Entry Tokens (LETs), documents the issuer shares with you, and
-  your grants. You reach it by claiming a company's invitation link.
-* **My Portfolio** (`cyberraise.metalex.tech`) is the investor view of
-  what you invested through cyberRAISE: pending and closed EOIs and deals,
-  your LETs and your scrip, with the actions on them (transfer, scripify,
+* **What a company records for you**: the positions its cap table has in
+  your name, documents the issuer shares with you, and your grants. You
+  connect these by claiming the company's invitation link.
+* **What your wallet holds and invested**: your Ledger Entry Tokens
+  (LETs), your scrip, and the pending and closed investments you made
+  through cyberRaise, with the actions on them (transfer, scripify,
   conversion back from scrip).
 
 If your holdings are recorded under a Safe, use the **Safe address** for
@@ -44,9 +44,9 @@ page for your link. A company can revoke or regenerate a link at any time,
 so ask for a fresh link if yours has lapsed. Claim only an invitation you
 expected.
 
-## My holdings
+## My Holdings
 
-After you **Authenticate**, **My holdings** lists the wallets it read
+After you **Authenticate**, **My Holdings** lists the wallets it read
 (**Switch wallet** changes them) and shows a card for each company that
 has you on its cap table: how you are registered ("Registered as Alice
 Founder · employee"), your **Cap table positions** (class, units,
@@ -123,11 +123,11 @@ name or a commitment in its place (see
 
 ## Act on what you hold
 
-**My Portfolio** lists your pending investments (EOIs awaiting a
-decision), closed investments, your **Certificates** and your **Owned
-Scrips**. Finding rounds, expressing interest and countersigning tickets
-are covered in [cyberRAISE](cyberraise.md). The actions below work on
-what you already hold.
+**My Holdings** also lists your **Pending Investments** (offers awaiting
+a decision), **Closed Investments**, your **LETs** and **Your scrip**.
+Finding rounds, expressing interest and countersigning tickets are
+covered in [cyberRaise](cyberraise.md). The actions below work on what
+you already hold.
 
 ### Transfer a LET
 
@@ -161,7 +161,7 @@ fewer units. Only the registered owner can scripify a LET.
 A class can limit scripification to a whitelist of LETs, which the app
 recommends for private shares so that unvested or restricted shares
 cannot become transferable scrip. On such a class, scripifying a LET that
-is not listed stops with "This certificate isn't on the class's scripify
+is not listed stops with "This LET isn't on the class's scripify
 whitelist. A company officer must add it on the Tokenization Hub before
 it can be scripified."
 
@@ -171,18 +171,21 @@ Converting scrip back into registered units carries legal weight,
 because it makes you a registered holder again. There are two paths:
 
 * If you still hold a LET of the same class, or the issuer has approved
-  you, **De-scripify** opens **Convert scrip to a LET**. Enter the
+  you, **Convert scrip into your registered LET** opens **Convert scrip
+  to a LET**. Enter the
   **Scrip amount to convert** and choose **Review conversion**. The
   review shows where the units will land (your existing LET, which the
   protocol picks as the first non-void LET you hold of record, or a new
   LET under the issuer's approval), the units added, your total
   registered units afterwards and the scrip remaining. **Confirm conversion** sends
-  the transaction. The amount must be at least the class's de-scrip
-  minimum.
-* Otherwise, **Request de-scripification** sends the issuer an offchain
-  request through a free, SIWE-authenticated form. The company reviews it
+  the transaction. The amount must be at least the class's minimum
+  for conversion into a LET.
+* Otherwise, **Request stockholder registration (requires officer
+  approval)** sends the issuer an offchain request through a free,
+  SIWE-authenticated form. The company reviews it
   from the Tokenization Hub, and once it approves, your button becomes
-  **De-scripify**.
+  **Convert scrip into your registered LET**. Until then you can choose
+  **Withdraw request**.
 
 What the review checks depends on the company's version:
 
@@ -211,11 +214,12 @@ part of its securities ledger.
 Scrip rows offer **Transfer** when the token's compliance rules allow
 it, a plain ERC-20 transfer to the recipient you name.
 
-### Recall an expired EOI
+### Recall funds from an unanswered offer
 
 If you bid into a founder-approval round and your offer expired
-unanswered, the EOI row offers **Recall**, one transaction that returns
-your escrowed funds.
+unanswered, its row in **Closed Investments** is marked **Funds to
+recall**. **Recall funds** is one transaction that returns the full
+payment from escrow to the wallet that made it.
 
 > **Under the hood.** A LET transfer calls the LET contract's
 > `endorseAndTransfer`, which records the endorsement and moves the

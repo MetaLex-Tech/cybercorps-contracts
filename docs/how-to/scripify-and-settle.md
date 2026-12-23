@@ -27,7 +27,7 @@ address cyberScrip = IIssuanceManager(issuanceManager).deployCyberScrip(
     commonPrinter,
     typeRestrictionHooks,   // ITransferRestrictionHook[]
     certToScripConditions,  // ICondition[] gating scripification
-    scripToCertConditions,  // ICondition[] gating de-scripification
+    scripToCertConditions,  // ICondition[] gating conversion back
     1e18,                   // scripToCertMinimum (in scrip, one whole token)
     1,                      // scripRatioNumerator
     1,                      // scripRatioDenominator

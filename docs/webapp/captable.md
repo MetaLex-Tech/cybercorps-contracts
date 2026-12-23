@@ -4,7 +4,7 @@ description: One cap table for tokenized and untokenized positions, with AI-assi
 
 # The cap table
 
-The **capTable** item in the sidebar, or the **Cap Table** button in the
+The **capTable** item in the sidebar, or the **capTable** button in the
 [Tokenization Hub](tokenization-hub.md), opens the company's cap table.
 Positions tokenized as Ledger Entry Tokens (LETs), positions recorded only
 in the app, and beneficial holdings derived from scrip balances appear in
@@ -171,7 +171,7 @@ belongs to one stakeholder at most.
 stakeholder. The app never emails it, so you send it through a channel
 you trust. The invitee connects a wallet and signs in with SIWE, which
 attaches the wallet to their record and opens their
-[My holdings](holders.md) portal. In the invitation panel, choose
+[My Holdings](holders.md) portal. In the invitation panel, choose
 **Expires after (days)** from 1–365 whole days; the default is 14. This also
 applies to welcome links. Changing the field does not change existing links;
 regenerating one revokes the previous link. Invite links created through
@@ -322,11 +322,11 @@ rows, and **Tokenize plan** mints one LET to the company for the full
 reserve, which you scripify to fund grants. A fully scripified reserve
 shows a "fully scripified" chip.
 
-If the class has no LET contract, the action reads **Create cert
-printer →** and takes you through class creation in the
+If the class has no LET contract, the action reads **Create LET
+contract →** and takes you through class creation in the
 [Tokenization Hub](tokenization-hub.md). If several LET contracts match
-the class and the line is linked to none, it reads **Choose cert
-printer →** and asks which one mints this class's LETs.
+the class and the line is linked to none, it reads **Choose LET
+contract →** and asks which one mints this class's LETs.
 
 ### Review LET setup and recovery
 
@@ -606,7 +606,7 @@ reservation** releases an unsent one.
 The native Membership Interest fundraising flow uses protocol class 13,
 with its own verified runtime, Unit Class Record and legal-document
 requirements. It is separate from this existing CommonStock compatibility
-mapping. See [cyberRAISE](cyberraise.md). Neither route makes a holder a
+mapping. See [cyberRaise](cyberraise.md). Neither route makes a holder a
 member solely because a token exists.
 
 **Export this view (CSV)** uses rounded percentages, and **Export all

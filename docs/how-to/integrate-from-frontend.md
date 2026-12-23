@@ -77,7 +77,7 @@ is a worked Base-mainnet example, including the
 
 ## Build EIP-712 signatures
 
-cyberRAISE EOIs, deal countersignatures and onchain cyberSign agreements are
+cyberRaise EOIs, deal countersignatures and onchain cyberSign agreements are
 EIP-712 typed-data signatures, produced with viem's `signTypedData`. The
 `CyberAgreementRegistry` underlies all of them. A round EOI and a deal both
 resolve to a registry contract identified by a `bytes32` id, and the party
