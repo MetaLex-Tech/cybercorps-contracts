@@ -224,13 +224,25 @@ If the terms name an attestor, the parties rely on it to report default or repay
 
 **Authority to pledge · Legal prerequisite · Pro · Proposed**
 
-The company's acceptance does not show that a required Board consent, waiver or securities law exemption exists. Review the governing documents, transfer restrictions and control agreement before acceptance. Test common stock whose bylaws require Board consent for a pledge.
+The company's acceptance does not show that a required Board consent, waiver or securities law exemption exists. The recorded authorization hash identifies a document. It does not prove that the document is valid or covers later enforcement transfers. Review the governing documents, transfer restrictions and control agreement before acceptance. Test common stock whose bylaws require Board consent for a pledge.
 
 ### ENC-005
 
 **Custody of the secured party's key · Operational requirement · Product · Proposed**
 
 Whoever controls the secured party's address controls release and, once the trigger is met, foreclosure. Loss of the key can leave units locked if the terms have no release condition or expiry. Recommend a multisig wallet and a notice period, and show the consequence before acceptance.
+
+### ENC-006
+
+**Encumbered instrument is an Article 8 security · Legal prerequisite · Pro · Proposed**
+
+Control under UCC §8-106 (control of securities) helps the secured party only if the units are a security under Article 8. Corporate shares are. LLC interests generally need an express election in their terms. SAFEs, notes, options, RSUs and token rights need separate analysis. Confirm the issuer's jurisdiction, that no paper certificate exists, and that no earlier control agreement exists. Test that the app refuses an instrument it cannot classify.
+
+### ENC-007
+
+**Secured party follows UCC Article 9 · Trust assumption · Pro · Proposed**
+
+The contract registers units on the secured party's instruction. It does not check statutory notice, commercial reasonableness, surplus, redemption, the borrower's consent to acceptance in satisfaction, or a bankruptcy stay. The recorded basis is the secured party's statement. Never describe a registration as proof of a completed foreclosure or a discharged debt.
 
 ## Deployment scope
 
