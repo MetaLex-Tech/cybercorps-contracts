@@ -4508,6 +4508,59 @@ contract DealManagerSecondaryTradeTest is Test {
         });
     }
 
+    // This fixture uses a mock issuer. Keep its epoch source controllable while exercising
+    // the real manager, register, reservations, signatures and cancellation/refund paths.
+    uint256 private testEpoch;
+    bool private preparingSplit;
+    function preparing(address) external view returns (bool) { return preparingSplit; }
+    function requireUnlocked(address) external pure {}
+    function currentSplitEpoch(address) external view returns (uint256) { return testEpoch; }
+
+    function _bindTestEpochs() private {
+        vm.mockCall(address(corp),abi.encodeWithSignature("capitalizationManager()"),abi.encode(address(this)));
+        vm.prank(address(corp));
+        dm.bindGovernance(address(this),address(im));
+    }
+
+    function _epochSignature(PostOfferParams memory p,uint256 epoch) private view returns (bytes memory) {
+        bytes32 typeHash = keccak256(bytes(string.concat(
+            "PostOfferAuthV2(PostOfferParams params,address printer,uint256 splitEpoch,address forAddr,uint256 nonce)",
+            _POST_PARAMS_TYPE)));
+        return _sign(keccak256(abi.encode(typeHash,_hashPostParams(p),p.certPrinter,epoch,seller,uint256(7))),sellerKey);
+    }
+
+    function test_postOfferSignedBeforeSplitCannotFirstAppearAfterSplit() public {
+        _bindTestEpochs();
+        PostOfferParams memory p = _defaultSellOfferParams();
+        bytes memory legacy = _postAuthSig(p,seller,7,sellerKey);
+        bytes memory stale = _epochSignature(p,0);
+        testEpoch = 1;
+        vm.expectRevert(ISecondaryTradeStorage.InvalidSecondaryAuthSignature.selector);
+        dm.postOffer(p,seller,7,legacy);
+        vm.expectRevert(ISecondaryTradeStorage.InvalidSecondaryAuthSignature.selector);
+        dm.postOffer(p,seller,7,stale);
+        assertEq(certPrinter.unitsReserved(sellerTokenId),0);
+        dm.postOffer(p,seller,7,_epochSignature(p,1));
+        assertEq(certPrinter.unitsReserved(sellerTokenId),UNITS);
+    }
+
+    function test_splitCancellationKeepsFullyAcceptedReservationUntilVoid() public {
+        _bindTestEpochs();
+        PostOfferParams memory p = _defaultSellOfferParams();
+        _postAuthSig(p,seller,7,sellerKey);
+        bytes32 offer = dm.postOffer(p,seller,7,_epochSignature(p,0));
+        bytes32 settlement = _acceptSellOffer(offer);
+        assertEq(uint8(dm.getOffer(offer).status),uint8(OfferStatus.FULLY_ACCEPTED));
+        vm.expectRevert(ISecondaryTradeStorage.OfferNotAvailable.selector);
+        dm.forceCancelOfferForSplit(offer);
+        preparingSplit = true;
+        dm.forceCancelOfferForSplit(offer);
+        assertEq(certPrinter.unitsReserved(sellerTokenId),UNITS);
+        _voidSettlementBothParties(settlement);
+        assertEq(uint8(dm.getOffer(offer).status),uint8(OfferStatus.CANCELLED));
+        assertEq(certPrinter.unitsReserved(sellerTokenId),0);
+    }
+
     // A relayer posts a SELL offer for the seller: identity + reservation attribute to `forAddr`.
     function test_PostOffer_Relayer_SellAttributesToForAddr() public {
         address relayer = makeAddr("relayer");
