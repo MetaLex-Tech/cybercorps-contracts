@@ -239,15 +239,19 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
     }
 
     /// @notice The founding officer supplies abi.encode(GovernedFormation.Config).
-    /// Offers and rounds are deferred until the incoming body accepts this exact configuration.
-    function deployGovernedCyberCorp(GovernedFormation.Company calldata c, bytes calldata configuration)
+    /// Governance starts here if that officer is the governing body, or if `acceptance` holds the
+    /// body's signature. An empty `acceptance` from another body leaves the company pending, with
+    /// offers and rounds deferred until the body accepts this exact configuration.
+    function deployGovernedCyberCorp(
+        GovernedFormation.Company calldata c, bytes calldata configuration, bytes calldata acceptance
+    )
         external returns (address company, address auth, address issuance, address deals, address rounds)
     {
         if (msg.sender != c.officer.eoa) revert GovernedFormation.InvalidFormation();
         bytes32 commitment = keccak256(configuration);
         (company,auth,issuance,deals,rounds) = _deployCyberCorp(c.salt,c.name,c.companyType,c.jurisdiction,
             c.contact,c.dispute,c.payableAccount,c.officer,commitment);
-        (bytes32 terms,uint64 expires) = IFormationCompany(company).configureFormation(commitment,configuration);
+        (bytes32 terms,uint64 expires) = IFormationCompany(company).configureFormation(commitment,configuration,acceptance);
         FormationRounds.record(company,commitment,terms,c.officer.eoa,rounds,expires);
     }
 

@@ -8,6 +8,7 @@ import {GovernanceManager} from "../GovernanceManager.sol";
 import {IGovernedCompany, IGovernedEscrow, IGovernedIssuance} from "../interfaces/ICorporateGovernance.sol";
 import {IDealManager} from "../interfaces/IDealManager.sol";
 import {CertificateDetails} from "../interfaces/ILedgerEntryToken.sol";
+import {EIP712Lib} from "../libs/EIP712Lib.sol";
 import {BorgAuth} from "../libs/auth.sol";
 
 import {CompanyGovernance} from "./CompanyGovernance.sol";
@@ -15,9 +16,13 @@ import {CorporateActions as Actions, IGovernedRegister} from "./CorporateActions
 
 import {Voting} from "./Voting.sol";
 import {Create2} from "@openzeppelin/contracts/utils/Create2.sol";
+import {SignatureChecker} from "openzeppelin-contracts/utils/cryptography/SignatureChecker.sol";
 
 interface IFormationCompany is IGovernedCompany {
-    function configureFormation(bytes32 salt, bytes calldata configuration) external returns (bytes32, uint64);
+    function configureFormation(bytes32 salt, bytes calldata configuration, bytes calldata acceptance)
+        external
+        returns (bytes32, uint64);
+    function cyberCORPName() external view returns (string memory);
     function installGovernance(address[2] calldata factories, address[2] calldata references, bytes32 salt) external;
     function proposeGovernance(address incoming, bytes32 evidence, uint64 deadline, bytes32 expected) external;
 }
@@ -105,7 +110,7 @@ library GovernedFormation {
         Voting.Rate[] rates;
         Conversion[] conversions;
         Rule[] policies;
-        Founder founder;
+        Founder[] founders; // At most MAX_FOUNDERS, issued together when governance starts
         // Optional keccak256(abi.encode(FormationRounds.Terms)) with no signatures or derived addresses.
         bytes32 roundTerms;
         bytes32 offerTerms; // Optional keccak256(abi.encode(Offer))
@@ -115,6 +120,14 @@ library GovernedFormation {
     event FounderIssued(address indexed printer, address indexed recipient, uint256 tokenId, uint256 units);
 
     error InvalidFormation();
+
+    uint256 internal constant MAX_FOUNDERS = 8;
+
+    /// @dev Signed in the domain of the deploying factory. The company address already commits to the
+    /// factory, company details, configuration and company implementation. It can form only once.
+    bytes32 internal constant ACCEPTANCE_TYPEHASH = keccak256(
+        "GoverningBodyAcceptance(address company,string companyName,address officer,address governingBody,bytes32 configurationHash,uint64 deadline)"
+    );
 
     /// @dev Delegatecall preserves the legacy factory CREATE2 namespace and auth owner.
     function deployAuth(bytes32 deploymentSalt, address officer) external returns (address auth) {
@@ -128,7 +141,7 @@ library GovernedFormation {
     }
 
     /// @dev Delegatecalled from CyberCorp only in the transaction that initialized it.
-    function configure(bytes32 deploymentSalt, bytes calldata encoded, address officer)
+    function configure(bytes32 deploymentSalt, bytes calldata encoded, address officer, bytes calldata acceptance)
         external
         returns (bytes32, uint64)
     {
@@ -189,18 +202,9 @@ library GovernedFormation {
             s.offerDeadline = config.deadline;
             s.openingPrinters = config.printers.length;
         }
-        Founder memory f = config.founder;
-        if (f.recipient != address(0)) {
-            if (
-                f.printerIndex >= config.printers.length || f.details.unitsRepresented == 0
-                    || f.recipient == issuer.dealManager() || f.recipient == issuer.roundManager()
-            ) revert InvalidFormation();
-            Printer memory entry = config.printers[f.printerIndex];
-            _limit(cm, false, entry.classId, f.details.unitsRepresented);
-            if (entry.seriesId != 0) _limit(cm, true, entry.seriesId, f.details.unitsRepresented);
-            s.founder = abi.encode(f);
-        } else if (f.details.unitsRepresented != 0) {
-            revert InvalidFormation();
+        if (config.founders.length != 0) {
+            _checkFounders(config, cm, issuer);
+            s.founders = abi.encode(config.founders);
         }
 
         address issuance = issuer.issuanceManager();
@@ -209,6 +213,12 @@ library GovernedFormation {
         bytes32 expected = CompanyGovernance.configuration(config.body, s.formation, config.deadline);
         issuer.proposeGovernance(config.body, s.formation, config.deadline, expected);
         emit FormationConfigured(s.formation, expected, officer);
+        // The factory requires the officer to be its caller, so that call is also the body's approval.
+        if (config.body == officer || acceptance.length != 0) {
+            if (config.body != officer) _verifyAcceptance(issuer, config, s.formation, officer, acceptance);
+            CompanyGovernance.accept(config.body, expected);
+            if (s.founders.length != 0) _issueFounders();
+        }
         return (config.roundTerms, config.deadline);
     }
 
@@ -259,19 +269,75 @@ library GovernedFormation {
         );
     }
 
+    function _verifyAcceptance(
+        IFormationCompany issuer,
+        Config memory config,
+        bytes32 formation,
+        address officer,
+        bytes calldata acceptance
+    ) private view {
+        bytes32 message = keccak256(
+            abi.encode(
+                ACCEPTANCE_TYPEHASH,
+                address(this),
+                keccak256(bytes(issuer.cyberCORPName())),
+                officer,
+                config.body,
+                formation,
+                config.deadline
+            )
+        );
+        // The caller is the factory. ERC-1271 bodies must already be deployed.
+        bytes32 digest = EIP712Lib.hashTypedData("cyberCORPs Formation", "1", msg.sender, message);
+        if (!SignatureChecker.isValidSignatureNow(config.body, digest, acceptance)) {
+            revert CompanyGovernance.InvalidAcceptance();
+        }
+    }
+
+    /// @dev Check combined amounts now, so an impossible formation never reaches the governing body.
+    function _checkFounders(Config memory config, CapitalizationManager cm, IFormationCompany issuer) private view {
+        Founder[] memory list = config.founders;
+        if (list.length > MAX_FOUNDERS) revert InvalidFormation();
+        for (uint256 i; i < list.length; ++i) {
+            address recipient = list[i].recipient;
+            if (
+                list[i].printerIndex >= config.printers.length || list[i].details.unitsRepresented == 0
+                    || recipient == address(0) || recipient == issuer.dealManager() || recipient == issuer.roundManager()
+            ) revert InvalidFormation();
+            Printer memory entry = config.printers[list[i].printerIndex];
+            uint256 inClass;
+            uint256 inSeries;
+            for (uint256 j; j <= i; ++j) {
+                Printer memory other = config.printers[list[j].printerIndex];
+                if (other.classId == entry.classId) inClass += list[j].details.unitsRepresented;
+                if (other.seriesId == entry.seriesId) inSeries += list[j].details.unitsRepresented;
+            }
+            _limit(cm, false, entry.classId, inClass);
+            if (entry.seriesId != 0) _limit(cm, true, entry.seriesId, inSeries);
+        }
+    }
+
     function _limit(CapitalizationManager cm, bool series, uint256 id, uint256 units) private view {
         (CapitalizationManager.Status status, uint256 amount,,) = series ? cm.seriesCaps(id) : cm.classCaps(id);
         if (status == CapitalizationManager.Status.Capped && amount < units) revert InvalidFormation();
     }
 
-    /// @dev Invoked at initial acceptance. Clear authorization before the ERC721 receiver callback.
-    function issueFounder() external {
+    /// @dev Invoked at initial acceptance. Clear authorization before any ERC721 receiver callback.
+    /// If one recipient cannot receive its certificate, none are issued and governance does not start.
+    function issueFounders() external {
+        _issueFounders();
+    }
+
+    function _issueFounders() private {
         CompanyGovernance.Layout storage s = CompanyGovernance.layout();
-        Founder memory f = abi.decode(s.founder, (Founder));
-        delete s.founder;
+        Founder[] memory list = abi.decode(s.founders, (Founder[]));
+        delete s.founders;
         address im = IGovernedCompany(address(this)).issuanceManager();
-        address printer = IGovernedIssuance(im).printers(f.printerIndex);
-        uint256 id = IFounderRegister(im).createCertAndAssign(printer, f.recipient, f.details);
-        emit FounderIssued(printer, f.recipient, id, f.details.unitsRepresented);
+        for (uint256 i; i < list.length; ++i) {
+            Founder memory f = list[i];
+            address printer = IGovernedIssuance(im).printers(f.printerIndex);
+            uint256 id = IFounderRegister(im).createCertAndAssign(printer, f.recipient, f.details);
+            emit FounderIssued(printer, f.recipient, id, f.details.unitsRepresented);
+        }
     }
 }

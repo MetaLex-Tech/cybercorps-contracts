@@ -3,6 +3,7 @@ pragma solidity 0.8.28;
 
 import "../CyberCorpConstants.sol";
 import {IGovernedCompany} from "../interfaces/ICorporateGovernance.sol";
+import {IssuanceManagerStorage} from "../storage/IssuanceManagerStorage.sol";
 import "./Voting.sol";
 
 interface IGovernedRegister {
@@ -25,6 +26,7 @@ interface IGovernedRegister {
         bytes calldata data
     ) external;
     function assignPrinterScope(address printer, uint256 classId, uint256 seriesId) external;
+    function preapproveCertificates(IssuanceManagerStorage.CertificateMandate calldata terms, uint256 epoch) external;
     function createPrinterForClass(
         string[] calldata ledger,
         string calldata name,
@@ -59,7 +61,9 @@ library CorporateActions {
         Policy,
         ReplaceBody,
         Upgrade,
-        Split
+        Split,
+        // Opt-in: officers may add certificate types to one capped class within a fixed allowance.
+        PreapproveCertificates
     }
     enum Component {
         Company,
@@ -94,6 +98,13 @@ library CorporateActions {
         Voting.Requirement[] requirements;
     }
 
+    /// @dev Kind.Policy carries a list. All changes pass or fail together under the current Policy rule.
+    struct PolicyChange {
+        Kind kind;
+        uint128 scope;
+        Policy policy;
+    }
+
     struct Limit {
         uint128 id;
         CapitalizationManager.Status status;
@@ -113,6 +124,7 @@ library CorporateActions {
     function validate(Kind kind, Policy memory policy) external pure {
         if (
             (!policy.body && policy.requirements.length == 0) || policy.requirements.length > 8
+                || (policy.proposers == Proposers.Holders && policy.requirements.length == 0)
                 || (policy.mode == Mode.Timelock) != (policy.delay != 0)
         ) revert BadAction();
         if (
@@ -130,6 +142,76 @@ library CorporateActions {
         }
     }
 
+    /// @notice Resolve the rule that applies to an action and the legal classes it touches.
+    /// @return policyScope Class or series whose specific rule applies
+    /// @return compound True when a split also amends the class cap
+    /// @return a First affected class, zero if none
+    /// @return b Second affected class, zero if none
+    function scopes(IGovernedCompany company, Kind kind, bytes memory data)
+        external
+        view
+        returns (uint128 policyScope, bool compound, uint128 a, uint128 b)
+    {
+        CapitalizationManager cm = CapitalizationManager(company.capitalizationManager());
+        if (kind == Kind.Split) {
+            CapitalizationManager.SplitTerms memory terms = abi.decode(data, (CapitalizationManager.SplitTerms));
+            return (terms.classId, terms.newStatus != CapitalizationManager.Status.Undeclared, terms.classId, 0);
+        }
+        if (kind == Kind.ClassCap || kind == Kind.SeriesCap) {
+            uint128 id = abi.decode(data, (Limit)).id;
+            if (id == 0) revert BadAction();
+            return (id, false, _classOf(cm, Voting.Scope(kind == Kind.SeriesCap, id)), 0);
+        }
+        if (kind == Kind.DefineSeries) {
+            (, a) = abi.decode(data, (Limit, uint128));
+        } else if (kind == Kind.UpdateClass) {
+            a = abi.decode(data, (ClassTerms)).id;
+        } else if (kind == Kind.CreatePrinter) {
+            (, a,,) = abi.decode(data, (CyberCertData, uint128, uint128, address));
+        } else if (kind == Kind.VotingRate) {
+            a = _classOf(cm, abi.decode(data, (Voting.Rate)).scope);
+        } else if (kind == Kind.PreapproveCertificates) {
+            a = abi.decode(data, (IssuanceManagerStorage.CertificateMandate)).classId;
+        } else if (kind == Kind.Reassign) {
+            address printer;
+            (printer, a,) = abi.decode(data, (address, uint128, uint128));
+            (uint256 current,) = cm.scopeOf(printer);
+            b = uint128(current);
+        } else if (kind == Kind.Conversion) {
+            Voting.Scope memory source;
+            (source, b,,) = abi.decode(data, (Voting.Scope, uint128, uint64, uint64));
+            a = _classOf(cm, source);
+        }
+    }
+
+    function _classOf(CapitalizationManager cm, Voting.Scope memory scope) private view returns (uint128) {
+        return scope.series ? uint128(cm.parentClass(scope.id)) : scope.id;
+    }
+
+    /// @dev Neither constituent approval can be weakened by combining a cap change with a split.
+    function combine(Policy memory policy, Policy memory cap, Voting.Requirement[] memory extra, uint256 total)
+        external
+        pure
+        returns (Policy memory)
+    {
+        uint256 primary = policy.requirements.length;
+        if (total > 8 || (policy.withdrawal != cap.withdrawal && primary != 0 && cap.requirements.length != 0)) {
+            revert BadAction();
+        }
+        if (primary == 0) policy.withdrawal = cap.withdrawal;
+        policy.body = policy.body || cap.body;
+        policy.proposerCancel = policy.proposerCancel && cap.proposerCancel;
+        policy.bodyCancel = policy.bodyCancel && cap.bodyCancel;
+        if (cap.delay > policy.delay) policy.delay = cap.delay;
+        if (cap.mode > policy.mode) policy.mode = cap.mode;
+        Voting.Requirement[] memory combined = new Voting.Requirement[](total);
+        for (uint256 i; i < total; ++i) {
+            combined[i] = i < primary ? policy.requirements[i] : extra[i - primary];
+        }
+        policy.requirements = combined;
+        return policy;
+    }
+
     function target(IGovernedCompany company, Kind kind, bytes memory data) public view returns (address) {
         if (kind == Kind.Upgrade) {
             (Component component,,) = abi.decode(data, (Component, address, bytes));
@@ -144,8 +226,10 @@ library CorporateActions {
             kind == Kind.ClassCap || kind == Kind.SeriesCap || kind == Kind.DefineSeries || kind == Kind.Conversion
                 || kind == Kind.Split
         ) return company.capitalizationManager();
-        if (kind == Kind.CreatePrinter || kind == Kind.DefineClass || kind == Kind.UpdateClass || kind == Kind.Reassign)
-        {
+        if (
+            kind == Kind.CreatePrinter || kind == Kind.DefineClass || kind == Kind.UpdateClass || kind == Kind.Reassign
+                || kind == Kind.PreapproveCertificates
+        ) {
             return company.issuanceManager();
         }
         if (kind == Kind.ReplaceBody) return address(company);
@@ -195,6 +279,8 @@ library CorporateActions {
                     p.defaultLegend, p.name, p.symbol, p.uri, p.securitySeries, p.extension, p.seriesData, c, s
                 );
             }
+        } else if (kind == Kind.PreapproveCertificates) {
+            im.preapproveCertificates(abi.decode(data, (IssuanceManagerStorage.CertificateMandate)), epoch);
         } else if (kind == Kind.VotingRate) {
             Voting.setRate(book, abi.decode(data, (Voting.Rate)), cm);
         } else if (kind == Kind.Conversion) {
@@ -202,7 +288,7 @@ library CorporateActions {
                 abi.decode(data, (Voting.Scope, uint128, uint64, uint64));
             cm.setConversion(source.series, source.id, dest, num, den, id);
         } else if (kind == Kind.ReplaceBody) {
-            company.nominateGoverningBody(abi.decode(data, (address)), deadline, epoch);
+            company.nominateGoverningBody(abi.decode(data, (address)), deadline, epoch, id);
         } else if (kind == Kind.Upgrade) {
             (Component component, address implementation, bytes memory init) =
                 abi.decode(data, (Component, address, bytes));

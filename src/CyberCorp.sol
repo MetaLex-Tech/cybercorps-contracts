@@ -391,10 +391,13 @@ contract CyberCorp is Initializable, BorgAuthACL, UUPSUpgradeable, ICyberCorp
     // Transient authorization cannot survive a transaction or be acquired on a v5 upgrade.
     address transient private initializingFactory;
 
-    function configureFormation(bytes32 salt, bytes calldata config) external returns (bytes32,uint64) {
+    /// @param acceptance The governing body's signature, or empty to wait for its own transaction
+    function configureFormation(bytes32 salt, bytes calldata config, bytes calldata acceptance)
+        external returns (bytes32,uint64)
+    {
         if (msg.sender != initializingFactory || governanceManager() != address(0)) revert CompanyGovernance.Unauthorized();
         delete initializingFactory;
-        return GovernedFormation.configure(salt,config,companyOfficers[0].eoa);
+        return GovernedFormation.configure(salt,config,companyOfficers[0].eoa,acceptance);
     }
 
     /// @notice Submit the exact formation offer after acceptance, consuming its authorization.
@@ -450,18 +453,25 @@ contract CyberCorp is Initializable, BorgAuthACL, UUPSUpgradeable, ICyberCorp
     }
 
     function proposeGovernance(address incoming, bytes32 evidence, uint64 deadline, bytes32 expected)
-        external onlyConfigurator
+        external
     {
+        if (
+            !isGovernanceConfigurator(msg.sender)
+                && !(
+                    formationPending() && block.timestamp > CompanyGovernance.layout().deadline
+                        && isGovernanceOfficer(msg.sender)
+                )
+        ) revert CompanyGovernance.Unauthorized();
         CompanyGovernance.propose(incoming,evidence,deadline,expected);
     }
 
-    function nominateGoverningBody(address incoming, uint64 deadline, uint256 epoch) external {
-        CompanyGovernance.nominate(incoming,deadline,epoch);
+    function nominateGoverningBody(address incoming, uint64 deadline, uint256 epoch, uint256 proposalId) external {
+        CompanyGovernance.nominate(incoming,deadline,epoch,proposalId);
     }
 
     function acceptGoverningBody(bytes32 configuration) external {
-        CompanyGovernance.accept(configuration);
-        if (CompanyGovernance.layout().founder.length != 0) GovernedFormation.issueFounder();
+        CompanyGovernance.accept(msg.sender,configuration);
+        if (CompanyGovernance.layout().founders.length != 0) GovernedFormation.issueFounders();
     }
 
     /// @dev Activation replaces the existing owner approval with the company governance decision.

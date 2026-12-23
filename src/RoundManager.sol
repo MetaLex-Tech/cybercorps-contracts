@@ -218,7 +218,7 @@ contract RoundManager is
         uint256 deadline
     ) external onlyOwner returns (bytes32) {
         bytes32 roundId = RoundGovernance.createNew(roundDraft,certData,minRaise,deadline);
-        RoundManagerStorage.setMinimum(roundId, minRaise, deadline);
+        RoundManagerStorage.setMinimum(roundId, minRaise, deadline, true);
         return roundId;
     }
 
@@ -230,7 +230,7 @@ contract RoundManager is
         uint256 deadline
     ) external onlyOwner returns (bytes32) {
         bytes32 roundId = RoundGovernance.createExisting(roundDraft,certPrinters,minRaise,deadline);
-        RoundManagerStorage.setMinimum(roundId, minRaise, deadline);
+        RoundManagerStorage.setMinimum(roundId, minRaise, deadline, true);
         return roundId;
     }
 
@@ -239,7 +239,7 @@ contract RoundManager is
     /// @param minRaise minimum total raise in the payment token, gross of fees
     /// @param deadline latest end time the round can be extended to while the minimum is unmet
     function setRoundMinimum(bytes32 roundId, uint256 minRaise, uint256 deadline) external onlyOwner {
-        RoundManagerStorage.setMinimum(roundId, minRaise, deadline);
+        RoundManagerStorage.setMinimum(roundId, minRaise, deadline, false);
     }
 
     /// @notice Returns a round's minimum raise state

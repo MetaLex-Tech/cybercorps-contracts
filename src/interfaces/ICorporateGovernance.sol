@@ -14,7 +14,7 @@ interface IGovernedCompany {
     function governanceActive() external view returns (bool);
     function isGovernanceConfigurator(address caller) external view returns (bool);
     function isGovernanceOfficer(address caller) external view returns (bool);
-    function nominateGoverningBody(address successor, uint64 deadline, uint256 epoch) external;
+    function nominateGoverningBody(address successor, uint64 deadline, uint256 epoch, uint256 proposalId) external;
 }
 
 interface ICapitalizationHook {
@@ -25,6 +25,7 @@ interface ICapitalizationHook {
     function registerPrinter(address printer, uint256 classId, uint256 seriesId) external;
     function reserve(address printer, bytes32 key, uint256 units) external;
     function release(address printer, bytes32 key) external;
+    function releaseForSettlement(address printer, bytes32 key) external;
     function active() external view returns (bool);
     function requireUnlocked(address printer) external view;
     function governance() external view returns (address);
@@ -55,6 +56,8 @@ interface IGovernanceCheckpoints {
     function checkpoint(address printer, address from, uint256 oldUnits, address to, uint256 units) external;
     function setMembership(address printer, uint256 classId, uint256 seriesId) external;
     function governanceEpoch() external view returns (uint256);
+    function bodyEpoch() external view returns (uint256);
+    function authorizationEpoch(uint8 kind, uint256 a, uint256 b) external view returns (uint256);
     function rotateBody() external;
 }
 

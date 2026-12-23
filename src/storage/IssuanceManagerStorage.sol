@@ -205,6 +205,27 @@ library IssuanceManagerStorage {
         uint256 inventoryVersion;
         mapping(SecurityClass => bool) ambiguous;
         mapping(bytes32 => PrinterApproval) approvals;
+        mapping(bytes32 => CertificateAllowance) allowances;
+    }
+
+    /// @dev Standing permission for signed rounds to add certificate types to one capped class.
+    /// The company chooses the class. Officers cannot select one by naming a type. Count zero revokes.
+    struct CertificateMandate {
+        uint128 classId;
+        uint128 seriesId;
+        SecurityClass classType;
+        SecuritySeries displaySeries;
+        address extension;
+        uint32 count;
+        uint64 expires;
+    }
+
+    struct CertificateAllowance {
+        uint128 classId;
+        uint128 seriesId;
+        uint32 remaining;
+        uint64 expires;
+        uint256 epoch;
     }
 
     struct PrinterApproval {
@@ -945,12 +966,10 @@ library IssuanceManagerStorage {
         if (numerator == 0 || denominator == 0) revert InvalidScripRatio();
         // The ratio is read live at both mint and redeem, so repricing while scrip is
         // outstanding retroactively changes what already-issued scrip redeems for. Only
-        // settable before the scrip contract exists or once every holder has redeemed.
+        // settable before the scrip contract exists or once every holder has redeemed
+        // (tolerating unredeemable rounding dust remaining in the vault when supply is 0).
         address scripifiedCert = getScripifiedCert(certAddress);
-        if (
-            issuanceManagerStorage().certScripUnitPools[certAddress].totalAssetsWad != 0 ||
-            (scripifiedCert != address(0) && ICyberScrip(scripifiedCert).totalSupply() != 0)
-        ) {
+        if (scripifiedCert != address(0) && ICyberScrip(scripifiedCert).totalSupply() != 0) {
             revert ScripOutstanding();
         }
         setScripRatio(certAddress, numerator, denominator);

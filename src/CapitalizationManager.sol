@@ -92,6 +92,9 @@ contract CapitalizationManager is CompanyModule {
     uint256 public declaredClasses;
     uint256 public invalidCaps;
     mapping(uint256 => bool) internal locked;
+    uint64 public constant SPLIT_ABORT_TIMEOUT = 14 days;
+    address transient private settlingPrinter;
+    uint256 transient private settlingUnits;
 
     struct Conversion {
         uint64 time;
@@ -328,9 +331,19 @@ contract CapitalizationManager is CompanyModule {
     }
 
     function onLotUnitsChange(uint256 id, address owner, uint256 units, uint256 reserved, address operator) external {
-        // Only the escrow's terminal delivery or void may retire its pending balance.
+        // Only the escrow's terminal delivery or void may retire its pending balance, and only
+        // issuance mints (or the escrow itself) may introduce a lot into escrow pending balance.
         Lot storage old = lots[msg.sender][id];
-        if (active && _escrow(old.owner) && (old.units != units || old.owner != owner) && operator != old.owner) {
+        if (
+            active
+                && (
+                    (_escrow(old.owner) && (old.units != units || old.owner != owner) && operator != old.owner)
+                        || (
+                            _escrow(owner) && owner != old.owner && operator != owner
+                                && (operator != company.issuanceManager() || old.owner != address(0))
+                        )
+                )
+        ) {
             revert Unauthorized();
         }
         if (preparing(msg.sender) && reserved > old.encumbered) revert Locked();
@@ -353,7 +366,13 @@ contract CapitalizationManager is CompanyModule {
             --pendingLots[printer];
         }
         if (isPending) {
-            if (!wasPending && preparing(printer)) revert Locked();
+            if (!wasPending && preparing(printer)) {
+                if (owner != company.roundManager() || printer != settlingPrinter || units != settlingUnits) {
+                    revert Locked();
+                }
+                delete settlingPrinter;
+                delete settlingUnits;
+            }
             p.pending += units;
             ++pendingLots[printer];
         }
@@ -395,8 +414,21 @@ contract CapitalizationManager is CompanyModule {
     }
 
     function release(address printer, bytes32 key) external {
+        _release(printer, key);
+    }
+
+    function releaseForSettlement(address printer, bytes32 key) external {
+        uint256 units = _release(printer, key);
+        if (preparing(printer)) {
+            if (settlingPrinter != address(0)) revert InvalidReservation();
+            settlingPrinter = printer;
+            settlingUnits = units;
+        }
+    }
+
+    function _release(address printer, bytes32 key) private returns (uint256 units) {
         if (msg.sender != company.roundManager()) revert Unauthorized();
-        uint256 units = commitments[printer][key];
+        units = commitments[printer][key];
         if (units == 0) revert InvalidReservation();
         Printer storage p = _printer(printer);
         delete commitments[printer][key];
@@ -577,8 +609,11 @@ contract CapitalizationManager is CompanyModule {
     }
 
     function abortSplit() external {
-        if (msg.sender != company.governingBody() && !company.isGovernanceOfficer(msg.sender)) revert Unauthorized();
         if (phase == Phase.Idle || wrote) revert SplitState();
+        if (
+            msg.sender != company.governingBody() && !company.isGovernanceOfficer(msg.sender)
+                && block.timestamp < uint256(splits[splitProposal].started) + SPLIT_ABORT_TIMEOUT
+        ) revert Unauthorized();
         _endSplit(true);
     }
 

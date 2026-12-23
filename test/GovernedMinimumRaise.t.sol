@@ -4,7 +4,9 @@ pragma solidity 0.8.28;
 import {CapitalizationManager as Cap} from "../src/CapitalizationManager.sol";
 import {CyberCorp} from "../src/CyberCorp.sol";
 import {CompanyOfficer, CyberCertData, SecurityClass, SecuritySeries} from "../src/CyberCorpConstants.sol";
+
 import {CyberCorpFactory} from "../src/CyberCorpFactory.sol";
+import {CyberCorpSingleFactory} from "../src/CyberCorpSingleFactory.sol";
 
 import {DealManager} from "../src/DealManager.sol";
 import {GovernanceManager as Gov} from "../src/GovernanceManager.sol";
@@ -15,7 +17,9 @@ import {PumpCorpFactory} from "../src/PumpCorpFactory.sol";
 
 import {RoundManager} from "../src/RoundManager.sol";
 import {FormationRounds} from "../src/governance/FormationRounds.sol";
+
 import {GovernedFormation as Formation} from "../src/governance/GovernedFormation.sol";
+import {RoundTargets} from "../src/governance/RoundTargets.sol";
 import {CertificateDetails} from "../src/interfaces/ILedgerEntryToken.sol";
 
 import {EIP712Lib} from "../src/libs/EIP712Lib.sol";
@@ -396,18 +400,11 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         );
         bytes32[] memory ordered = new bytes32[](printers.length);
         for (uint256 i; i < printers.length; ++i) {
-            ordered[i] = keccak256(abi.encode(printers[i], uint256(1), uint256(1), cm.currentSplitEpoch(printers[i])));
+            ordered[i] = RoundTargets.target(printers[i], 1, 1, cm.currentSplitEpoch(printers[i]));
         }
-        bytes32 targets = keccak256(abi.encode(ordered, bytes32(0), uint256(0), uint256(0), corpOwner));
+        bytes32 targets = RoundTargets.hash(ordered, new CyberCertData[](0), 0, 0, corpOwner);
         bytes32 digest = EIP712Lib.hashTypedData(
-            "RoundManager",
-            "1",
-            roundManager,
-            keccak256(
-                abi.encode(
-                    keccak256("EscrowedSignatureDataV2(bytes32 roundHash,bytes32 targetsHash)"), original, targets
-                )
-            )
+            "RoundManager", "1", roundManager, keccak256(abi.encode(RoundTargets.ESCROW_TYPEHASH, original, targets))
         );
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(corpOwnerPrivKey, digest);
         return abi.encodePacked(r, s, v);
@@ -512,8 +509,9 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         cfg.policies[0] = Formation.Rule(Actions.Kind.ReplaceBody, 0, policy);
         cfg.policies[1] = Formation.Rule(Actions.Kind.Policy, 0, policy);
         cfg.policies[2] = Formation.Rule(Actions.Kind.ClassCap, 0, policy);
-        cfg.founder.recipient = investors[0];
-        cfg.founder.details.unitsRepresented = 80 ether;
+        cfg.founders = new Formation.Founder[](1);
+        cfg.founders[0].recipient = investors[0];
+        cfg.founders[0].details.unitsRepresented = 80 ether;
     }
 
     function _verifyFormation(CyberCorpFactory factory) private {
@@ -525,16 +523,16 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         cfg.roundTerms = keccak256(abi.encode(t));
         bytes memory data = abi.encode(cfg);
         bytes32 salt = factory.computeDeploymentSalt(c, keccak256(data));
-        cfg.founder.details.unitsRepresented++;
+        cfg.founders[0].details.unitsRepresented++;
         assertNotEq(salt, factory.computeDeploymentSalt(c, keccak256(abi.encode(cfg))));
         vm.expectRevert(Formation.InvalidFormation.selector);
-        factory.deployGovernedCyberCorp(c, data);
+        factory.deployGovernedCyberCorp(c, data, "");
         vm.prank(corpOwner);
         vm.expectRevert(Formation.InvalidFormation.selector);
-        factory.deployGovernedCyberCorp(c, abi.encode(cfg));
-        cfg.founder.details.unitsRepresented--;
+        factory.deployGovernedCyberCorp(c, abi.encode(cfg), "");
+        cfg.founders[0].details.unitsRepresented--;
         vm.prank(corpOwner);
-        (address company,, address issuance,,) = factory.deployGovernedCyberCorp(c, data);
+        (address company,, address issuance,,) = factory.deployGovernedCyberCorp(c, data, "");
         CyberCorp issuer = CyberCorp(company);
         IssuanceManager im = IssuanceManager(issuance);
         cm = Cap(issuer.capitalizationManager());
@@ -551,7 +549,7 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         factory.completeGovernedRound(company, abi.encode(t), "", "");
         vm.prank(corpOwner);
         vm.expectRevert(Cap.Locked.selector);
-        im.createCertAndAssign(printer, investors[0], cfg.founder.details);
+        im.createCertAndAssign(printer, investors[0], cfg.founders[0].details);
         vm.prank(corpOwner);
         vm.expectRevert(CompanyGovernance.InvalidAcceptance.selector);
         issuer.acceptGoverningBody(commitment);
@@ -571,6 +569,50 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         corp = company;
         roundManager = issuer.roundManager();
         _verifyDeferred(factory, printer, t, keccak256(data), cfg.deadline);
+        _verifySignedFormation(factory);
+    }
+
+    /// A board signature starts governance in the deployment, and the deferred round still completes.
+    function _verifySignedFormation(CyberCorpFactory factory) private {
+        (Formation.Company memory c, Formation.Config memory cfg) = _formation();
+        c.salt = "signed";
+        uint256 key;
+        (cfg.body, key) = makeAddrAndKey("signing board");
+        FormationRounds.Terms memory t;
+        (t.draft,) = _draft(RoundType.FounderApproved, VALUATION);
+        t.draft.escrowedSignature = "";
+        t.printerIndices = new uint256[](1);
+        cfg.roundTerms = keccak256(abi.encode(t));
+        bytes32 hash = keccak256(abi.encode(cfg));
+        address expected = CyberCorpSingleFactory(factory.cyberCorpSingleFactory()).computeCyberCorpSingleAddress(
+            factory.computeDeploymentSalt(c, hash), address(factory)
+        );
+        bytes32 message = keccak256(
+            abi.encode(
+                Formation.ACCEPTANCE_TYPEHASH,
+                expected,
+                keccak256(bytes(c.name)),
+                corpOwner,
+                cfg.body,
+                hash,
+                cfg.deadline
+            )
+        );
+        (uint8 v, bytes32 r, bytes32 s) =
+            vm.sign(key, EIP712Lib.hashTypedData("cyberCORPs Formation", "1", address(factory), message));
+        vm.prank(corpOwner);
+        (address company,, address issuance,,) =
+            factory.deployGovernedCyberCorp(c, abi.encode(cfg), abi.encodePacked(r, s, v));
+        assertEq(company, expected);
+        assertEq(CyberCorp(company).governingBody(), cfg.body);
+        cm = Cap(CyberCorp(company).capitalizationManager());
+        _check(80 ether, 0);
+        corp = company;
+        roundManager = CyberCorp(company).roundManager();
+        // Round signatures bind this company, so they are made again.
+        (t.draft,) = _draft(RoundType.FounderApproved, VALUATION);
+        t.draft.escrowedSignature = "";
+        _verifyDeferred(factory, IssuanceManager(issuance).printers(0), t, hash, cfg.deadline);
     }
 
     function _verifyDeferred(
@@ -581,14 +623,12 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         uint64 deadline
     ) private {
         bytes32[] memory ordered = new bytes32[](1);
-        ordered[0] = keccak256(abi.encode(printer, uint256(1), uint256(1), uint256(0)));
-        bytes32 targets = keccak256(abi.encode(ordered, bytes32(0), uint256(0), uint256(0), corpOwner));
+        ordered[0] = RoundTargets.target(printer, 1, 1, 0);
+        bytes32 targets = RoundTargets.hash(ordered, new CyberCertData[](0), 0, 0, corpOwner);
         bytes memory terms = abi.encode(t);
         bytes32 message = keccak256(
             abi.encode(
-                keccak256(
-                    "RoundSupplementalDataV2(address company,address roundManager,bytes32 formationHash,bytes32 termsHash,bytes32 targetsHash,address officer,uint64 expires)"
-                ),
+                RoundTargets.SUPPLEMENTAL_TYPEHASH,
                 corp,
                 roundManager,
                 configuration,
@@ -618,10 +658,10 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         factory.completeGovernedRound(corp, terms, escrow, metadata);
     }
 
-    function _verifyFormationOffer(CyberCorpFactory factory) private {
+    function _verifyFormationOffer(CyberCorpFactory factory, bool immediate) private {
         (Formation.Company memory c, Formation.Config memory cfg) = _formation();
-        cfg.founder.recipient = address(0);
-        cfg.founder.details.unitsRepresented = 0;
+        delete cfg.founders;
+        if (immediate) (c.salt, cfg.body) = ("immediate", corpOwner);
         Formation.Offer memory offer;
         offer.printerIndices = new uint256[](1);
         offer.paymentToken = address(paymentToken);
@@ -641,7 +681,7 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         bytes memory terms = abi.encode(offer);
         cfg.offerTerms = keccak256(terms);
         vm.prank(corpOwner);
-        (address company,, address issuance, address dm,) = factory.deployGovernedCyberCorp(c, abi.encode(cfg));
+        (address company,, address issuance, address dm,) = factory.deployGovernedCyberCorp(c, abi.encode(cfg), "");
         CyberCorp issuer = CyberCorp(company);
         bytes32 agreement =
             keccak256(abi.encode(offer.templateId, offer.salt, offer.globals, offer.parties, offer.secret, dm));
@@ -660,12 +700,14 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
             corpOwnerPrivKey
         );
 
-        vm.prank(corpOwner);
-        vm.expectRevert(Formation.InvalidFormation.selector);
-        issuer.completeGovernedOffer(terms, signature);
-        (, bytes32 hash,) = issuer.pendingGoverningBody();
-        vm.prank(board);
-        issuer.acceptGoverningBody(hash);
+        if (!immediate) {
+            vm.prank(corpOwner);
+            vm.expectRevert(Formation.InvalidFormation.selector);
+            issuer.completeGovernedOffer(terms, signature);
+            (, bytes32 hash,) = issuer.pendingGoverningBody();
+            vm.prank(board);
+            issuer.acceptGoverningBody(hash);
+        }
         vm.startPrank(corpOwner);
         offer.certificates[0].unitsRepresented--;
         vm.expectRevert(Formation.InvalidFormation.selector);
@@ -681,7 +723,8 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
     }
 
     function test_formationOfferIsExactAndDeferred() public {
-        _verifyFormationOffer(corpFactory);
+        _verifyFormationOffer(corpFactory, false);
+        _verifyFormationOffer(corpFactory, true);
     }
 
     function test_officerFormationAndOneTimeFounder() public {
@@ -711,6 +754,7 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         vm.prank(owner);
         pump.setLexchexAuth(address(0));
         _verifyFormation(CyberCorpFactory(address(pump)));
-        _verifyFormationOffer(CyberCorpFactory(address(pump)));
+        _verifyFormationOffer(CyberCorpFactory(address(pump)), false);
+        _verifyFormationOffer(CyberCorpFactory(address(pump)), true);
     }
 }

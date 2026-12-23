@@ -5,8 +5,10 @@ import {IClassEpochs, IGovernedCompany, IGovernedIssuance} from "../interfaces/I
 import {IGovernanceCheckpoints} from "../interfaces/ICorporateGovernance.sol";
 import {IRoundManager} from "../interfaces/IRoundManager.sol";
 
+import {CyberCertData} from "../CyberCorpConstants.sol";
 import {EIP712Lib} from "../libs/EIP712Lib.sol";
 import {Round} from "../libs/RoundLib.sol";
+import {RoundTargets} from "./RoundTargets.sol";
 
 interface IBoundRound {
     function signedTargets(bytes32 roundId) external view returns (bytes32);
@@ -35,10 +37,6 @@ library FormationRounds {
     struct Layout {
         mapping(address => Authorization) pending;
     }
-
-    bytes32 internal constant TYPEHASH = keccak256(
-        "RoundSupplementalDataV2(address company,address roundManager,bytes32 formationHash,bytes32 termsHash,bytes32 targetsHash,address officer,uint64 expires)"
-    );
 
     error InvalidRoundAuthorization();
 
@@ -103,12 +101,19 @@ library FormationRounds {
             // The original formation authorization always referred to the initial denomination.
             if (cm.currentSplitEpoch(printer) != 0) revert InvalidRoundAuthorization();
             printers[i] = printer;
-            ordered[i] = keccak256(abi.encode(printer, c, s, uint256(0)));
+            ordered[i] = RoundTargets.target(printer, c, s, 0);
         }
-        bytes32 targets = keccak256(abi.encode(ordered, bytes32(0), t.minimum, t.deadline, auth.officer));
+        bytes32 targets = RoundTargets.hash(ordered, new CyberCertData[](0), t.minimum, t.deadline, auth.officer);
         bytes32 message = keccak256(
             abi.encode(
-                TYPEHASH, issuer, auth.manager, auth.configuration, auth.terms, targets, auth.officer, auth.expires
+                RoundTargets.SUPPLEMENTAL_TYPEHASH,
+                issuer,
+                auth.manager,
+                auth.configuration,
+                auth.terms,
+                targets,
+                auth.officer,
+                auth.expires
             )
         );
         if (!EIP712Lib.verifySignature(domain, "1", address(this), auth.officer, message, metadataSig)) {

@@ -42,6 +42,7 @@
  
 pragma solidity 0.8.28;
 
+import {RoundTargets} from "../governance/RoundTargets.sol";
 import "openzeppelin-contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import "../interfaces/IIssuanceManager.sol";
 import "../interfaces/ICondition.sol";
@@ -504,7 +505,7 @@ library RoundManagerStorage {
             });
 
             // Release just this printer, immediately before the mint. Any later refusal rolls both back.
-            if (book != address(0)) ICapitalizationHook(book).release(round.certPrinter[i], agreementId);
+            if (book != address(0)) ICapitalizationHook(book).releaseForSettlement(round.certPrinter[i], agreementId);
             certIds[i] = issuanceManager.createCert(
                 round.certPrinter[i],
                 address(this),
@@ -602,6 +603,12 @@ library RoundManagerStorage {
         address counterParty,
         uint256 usedAmount1e18
     ) private view returns (bool) {
+        // Governed formations do not grant the shared lexchexAuth role (Pashov AI #1), so
+        // auto-minting is disabled and any LeXcheX condition is enforced up front.
+        if (
+            roundManagerStorage().governance != address(0)
+                && IGovernedCompany(LexScrowStorage.getCorp()).formationHash() != 0
+        ) return false;
         if (ILexChex(getLexChex()).hasValidLexCheX(counterParty)) return false;
         if (!IRoundManagerFactory(getUpgradeFactory()).isWhitelistedToken(round.paymentToken)) return false;
         return eoi.naturalPerson ? usedAmount1e18 >= 200000 * 1e18 : usedAmount1e18 >= 1000000 * 1e18;
@@ -665,11 +672,12 @@ library RoundManagerStorage {
 
     /// @notice Validates and stores a round's minimum raise and extension deadline, one time only
     /// @dev FCFS rounds allocate inside `submitEOI`, so they cannot hold payments until a minimum.
-    function setMinimum(bytes32 roundId, uint256 minRaise, uint256 deadline) external {
+    function setMinimum(bytes32 roundId, uint256 minRaise, uint256 deadline, bool signed) external {
         RoundManagerData storage ds = roundManagerStorage();
         Round storage round = ds.rounds[roundId];
         if (round.id == bytes32(0)) revert InvalidRound();
         if (ds.minRaise[roundId] != 0) revert MinimumAlreadySet();
+        if (!signed && ds.targetCommitment[roundId] != 0) revert InvalidMinimum();
         if (round.roundType != RoundType.FounderApproved) revert InvalidMinimum();
         if (minRaise == 0 || minRaise > round.raiseCap) revert InvalidMinimum();
         if (deadline < round.endTime) revert InvalidMinimum();
@@ -995,8 +1003,7 @@ library RoundManagerStorage {
     }
 
     function withTargets(bytes32 base, bytes32 targets) internal pure returns (bytes32) {
-        return keccak256(abi.encode(
-            keccak256("EscrowedSignatureDataV2(bytes32 roundHash,bytes32 targetsHash)"),base,targets));
+        return keccak256(abi.encode(RoundTargets.ESCROW_TYPEHASH,base,targets));
     }
 
     error StaleRound();

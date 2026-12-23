@@ -3,6 +3,7 @@ pragma solidity 0.8.28;
 
 import {ICapitalizationHook, IClassEpochs, IGovernedCompany} from "../interfaces/ICorporateGovernance.sol";
 import "../storage/RoundManagerStorage.sol";
+import {RoundTargets} from "./RoundTargets.sol";
 import {Math} from "openzeppelin-contracts/utils/math/Math.sol";
 
 /// @dev Delegate-called by RoundManager. Pin amounts per agreement before a minimum becomes binding.
@@ -23,7 +24,7 @@ library RoundGovernance {
     {
         _validate(draft, data.length);
         RoundManagerStorage.createRound(LexScrowStorage.getCorp(), draft, data);
-        return _authorize(draft, keccak256(abi.encode(data)), minimum, deadline);
+        return _authorize(draft, data, minimum, deadline);
     }
 
     function createExisting(Round memory draft, address[] memory printers, uint256 minimum, uint256 deadline)
@@ -32,7 +33,7 @@ library RoundGovernance {
     {
         _validate(draft, printers.length);
         RoundManagerStorage.createRoundWithPrinters(draft, printers);
-        return _authorize(draft, 0, minimum, deadline);
+        return _authorize(draft, new CyberCertData[](0), minimum, deadline);
     }
 
     function _validate(Round memory roundDraft, uint256 certCount) private view {
@@ -62,15 +63,11 @@ library RoundGovernance {
         );
 
         if (RoundManagerStorage.getRound(roundDraft.id).id != bytes32(0)) revert RoundAlreadyExists();
-
-        if (!ICyberCorp(corp).isCyberCORPOfficer(roundDraft.authorityOfficer)) {
-            revert NotCompanyOfficer(roundDraft.authorityOfficer);
-        }
     }
 
     // Recompute the ordered identities from the actual registered printers, including CREATE2 results.
     // A changed deployment index or mapping therefore rolls back the whole creation.
-    function _authorize(Round memory roundDraft, bytes32 creation, uint256 minimum, uint256 deadline)
+    function _authorize(Round memory roundDraft, CyberCertData[] memory created, uint256 minimum, uint256 deadline)
         private
         returns (bytes32)
     {
@@ -108,9 +105,9 @@ library RoundGovernance {
                 uint256 epoch = cm.currentSplitEpoch(printer);
                 if (epoch != 0) legacy = false;
                 ds.splitEpoch[roundDraft.id][printer] = epoch;
-                ordered[i] = keccak256(abi.encode(printer, c, s, epoch));
+                ordered[i] = RoundTargets.target(printer, c, s, epoch);
             }
-            targets = keccak256(abi.encode(ordered, creation, minimum, deadline, roundDraft.authorityOfficer));
+            targets = RoundTargets.hash(ordered, created, minimum, deadline, roundDraft.authorityOfficer);
         }
         if (
             targets != 0
@@ -132,6 +129,18 @@ library RoundGovernance {
                 )
         ) {
             revert InvalidEscrowedSignature();
+        }
+        // Check officer status after signature verification so stolen/wrong-domain signatures
+        // still fail on the signature boundary (Hexens MTLX1-41).
+        // A new certificate type is a governed power. Outside roles alone cannot authorize one.
+        if (
+            !ICyberCorp(corp).isCyberCORPOfficer(roundDraft.authorityOfficer)
+                || (
+                    targets != 0 && created.length != 0
+                        && !IGovernedCompany(corp).isGovernanceOfficer(roundDraft.authorityOfficer)
+                )
+        ) {
+            revert NotCompanyOfficer(roundDraft.authorityOfficer);
         }
         RoundManagerStorage.setRound(roundDraft.id, roundDraft);
         emit RoundCreated(roundDraft.id, corp, roundDraft, roundDraft.publicRound);

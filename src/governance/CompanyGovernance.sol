@@ -20,10 +20,11 @@ library CompanyGovernance {
         uint256 nonce;
         bytes32 formation;
         address foundingOfficer;
-        bytes founder;
+        bytes founders;
         bytes32 offerTerms;
         uint64 offerDeadline;
         uint256 openingPrinters;
+        uint256 nominationId;
     }
 
     error InvalidSetup();
@@ -95,32 +96,39 @@ library CompanyGovernance {
         emit AppointmentProposed(incoming, expected, evidence, deadline);
     }
 
-    function nominate(address incoming, uint64 deadline, uint256 epoch) external {
+    function nominate(address incoming, uint64 deadline, uint256 epoch, uint256 proposalId) external {
         Layout storage s = layout();
         if (
             msg.sender != s.governance || s.body == address(0) || incoming == address(0) || incoming == s.body
-                || deadline <= block.timestamp
-                || (s.incoming != address(0) && s.deadline >= block.timestamp && s.epoch == epoch)
+                || deadline <= block.timestamp || proposalId == 0
+                || (
+                    s.incoming != address(0) && s.deadline >= block.timestamp && s.epoch == epoch
+                        && proposalId <= s.nominationId
+                )
         ) revert InvalidSetup();
         s.incoming = incoming;
         s.epoch = epoch;
         s.deadline = deadline;
+        s.nominationId = proposalId;
         s.configuration =
             keccak256(abi.encode(block.chainid, address(this), s.body, incoming, deadline, epoch, ++s.nonce));
         emit AppointmentProposed(incoming, s.configuration, 0, deadline);
     }
 
-    function accept(bytes32 expected) external {
+    /// @param acceptor The caller, or a body whose approval formation has already verified
+    function accept(address acceptor, bytes32 expected) external {
         Layout storage s = layout();
         IGovernedCompany corp = IGovernedCompany(address(this));
-        if (msg.sender != s.incoming || block.timestamp > s.deadline || expected != s.configuration) {
+        if (acceptor != s.incoming || block.timestamp > s.deadline || expected != s.configuration) {
             revert InvalidAcceptance();
         }
         if (s.body == address(0)) {
-            if (
-                !corp.isGovernanceConfigurator(s.proposer)
-                    || expected != configuration(msg.sender, s.evidence, s.deadline)
-            ) revert InvalidAcceptance();
+            bool authorized = s.proposer == address(this) || s.formation == 0
+                ? corp.isGovernanceConfigurator(s.proposer)
+                : corp.isGovernanceOfficer(s.proposer);
+            if (!authorized || expected != configuration(acceptor, s.evidence, s.deadline)) {
+                revert InvalidAcceptance();
+            }
             address issuance = corp.issuanceManager();
             if (IGovernedIssuance(issuance).CORP() != address(this)) revert InvalidSetup();
             if (s.formation == 0 && corp.dealManager() != address(0)) {
@@ -132,14 +140,15 @@ library CompanyGovernance {
             ICompanyModule(s.capitalization).activate();
             ICompanyModule(s.governance).activate();
         } else {
-            if (IGovernanceCheckpoints(s.governance).governanceEpoch() != s.epoch) revert InvalidAcceptance();
+            if (IGovernanceCheckpoints(s.governance).bodyEpoch() != s.epoch) revert InvalidAcceptance();
             IGovernanceCheckpoints(s.governance).rotateBody();
         }
-        emit GoverningBodyChanged(s.body, msg.sender, expected);
-        s.body = msg.sender;
+        emit GoverningBodyChanged(s.body, acceptor, expected);
+        s.body = acceptor;
         delete s.incoming;
         delete s.deadline;
         delete s.proposer;
         delete s.configuration;
+        delete s.nominationId;
     }
 }

@@ -103,7 +103,7 @@ This would require an explicit change to D9. Until then, a certification cannot 
 
 **Consent withdrawal and finality · Invariant · Protocol · Proposed**
 
-Fix the record date, exact action, rules, close, withdrawal conditions and execution deadline before solicitation. Where revocable, let only the consenting holder, authenticated in the same capacity, withdraw its recorded consent before finality. Reverse its weight once and block replay. Test an unused nonce separately from a counted consent. Delayed execution alone cannot reopen voting.
+Fix the record date, exact action, rules, close, withdrawal conditions and execution deadline before solicitation. Where revocable, let only the consenting holder, authenticated in the same capacity, withdraw its recorded consent before finality. Reverse its weight once and block replay. Test an unused nonce separately from a counted consent. Delayed execution alone cannot reopen voting. The working implementation treats a proposal without withdrawal as final once every requirement passes, before its close. Confirm the governing documents permit this.
 
 ### GOV-009
 
@@ -123,7 +123,7 @@ Each active class and series needs its own capped or explicitly uncapped declara
 
 **Issuance authority · Legal prerequisite · Pro · Proposed**
 
-Unused charter capacity alone cannot establish authority to issue. Record whether the issuer relies on officer discretion, transaction-specific approval or a standing mandate. With five million units of capacity and a one-million-unit mandate, check that the mandate cannot authorize a second million. Check timing, minimum consideration and any recipient limits. Identify contract checks and officer confirmations separately. A mandate reserves capacity only when expressly configured.
+Unused charter capacity alone cannot establish authority to issue. Record whether the issuer relies on officer discretion, transaction-specific approval or a standing mandate. With five million units of capacity and a one-million-unit mandate, check that the mandate cannot authorize a second million. Check timing, minimum consideration and any recipient limits. Identify contract checks and officer confirmations separately. A mandate reserves capacity only when expressly configured. The optional certificate pre-approval in the working implementation limits new certificate types, not units, so it cannot serve as the unit mandate.
 
 ### CAP-003
 
@@ -141,7 +141,7 @@ The original split resolution may authorize an officer or the governing body to 
 
 **Outstanding arrangements · Operational requirement · Product · Proposed**
 
-Before a split, inventory open transactions and review unsubmitted authorizations with the issuer. A checklist cannot identify every signed instruction. The [proposed split rules](../notes/plans/corporate-governance-constraints-plan.md#53-class-wide-forward-and-reverse-splits) bind offers and officer round authorizations to the intended printers and their denomination epochs, independently of any required factory metadata. Show the affected targets and request fresh signatures after a split. Test first submission after a split, including one changed printer in a multi-printer round, and preserve permitted refunds. Verify legacy compatibility only while all applicable epochs are zero.
+Before a split, inventory open transactions and review unsubmitted authorizations with the issuer. A checklist cannot identify every signed instruction. The [proposed split rules](../notes/plans/corporate-governance-constraints-plan.md#53-class-wide-forward-and-reverse-splits) bind offers and officer round authorizations to the intended printers and their denomination epochs, independently of any required factory metadata. Show the affected targets and request fresh signatures after a split. Test first submission after a split, including one changed printer in a multi-printer round, and preserve permitted refunds. Verify legacy compatibility only while all applicable epochs are zero. The signed message shows the round terms, printers, new certificate terms and minimum raise as readable fields. The webapp must sign that exact type.
 
 ### OPS-002
 

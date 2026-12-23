@@ -248,6 +248,11 @@ contract IssuanceManager is Initializable, BorgAuthACL, UUPSUpgradeable, IIssuan
         PrinterRegistration.authorize(creator,data,classId,seriesId,deadline,epoch);
     }
 
+    /// @notice Let signed rounds add certificate types to one capped class, within a fixed allowance.
+    function preapproveCertificates(IssuanceManagerStorage.CertificateMandate calldata terms, uint256 epoch) external {
+        PrinterRegistration.preapprove(terms,epoch);
+    }
+
     /// @notice Registers a new class-level LET designation (see SecurityClassInfo)
     /// @dev Uses the company policy after activation. Class IDs are sequential starting at 1.
     /// @param _classType Type tag for the class
