@@ -39,7 +39,7 @@ CyberCorps is MetaLeX's smart contract protocol for turning a legal entity (a De
 
 The protocol is entity-type and jurisdiction agnostic. Delaware C-corp stock is the most fully worked-out reference implementation, with deeply integrated templates and statutory mappings, but the contract architecture treats entity type, jurisdiction, and governing law as configuration. LLC membership interests, LP interests, segregated portfolio company shares, and non-US equity all flow through the same primitives.
 
-The contracts in this repository underlie a growing application stack: *cyberRAISE* for primary fundraising, *cyberTRADE* for secondary settlement, *ACE* (Asset Conversion to Equity) for converting token communities into equity holders, *LiquiLeX* for AMM native scrip liquidity, and *cyberSign* for cybernetic legal agreement execution, all surfaced to issuers through the cyberCORPs *Mainframe*.
+The contracts in this repository underlie a growing application stack: *cyberRAISE* for primary fundraising, *cyberTRADE* for secondary settlement, *ACE* (Asset Conversion to Equity) for converting token communities into equity holders, *LiquiLeX* for AMM native scrip liquidity (not available yet), and *cyberSign* for cybernetic legal agreement execution, all surfaced to issuers through the cyberCORPs *Mainframe*.
 
 Live on **Ethereum mainnet**, **Arbitrum**, and **Base**.
 
@@ -104,7 +104,7 @@ Pluggable metadata extensions for each security type, deployed as independent up
 | **BaseTransferHook** | Common base for cyberSCRIP transfer restriction hooks. |
 | **WhitelistTransferHook** | Restricts cyberSCRIP transfers to whitelisted addresses. |
 | **ToggleTransferHook** | Per cyberCERT transfer toggling by the issuer, with a configurable default. |
-| **MetalexIssuerFeeHook** | Uniswap v4 hook for *LiquiLeX* AMM pools. Splits swap fees between MetaLeX and the issuer at configured BPS, enabling cyberSCRIP / stablecoin pools that pay the issuer onchain on every trade. |
+| **MetalexIssuerFeeHook** | Uniswap v4 hook for *LiquiLeX* AMM pools. Takes a fixed 1% of each swap and splits it equally between MetaLeX and the issuer. MetaLeX can switch the fee off permanently, and nobody can raise it. Not deployed yet. |
 
 ### Conditions
 
@@ -135,7 +135,7 @@ The protocol's defining architectural innovation is a dual-token model that reso
 
 **cyberCERTs (ERC-721)** are *Ledger Entry Tokens*. Each token is an entry on the entity's onchain register of holders, encoding all information required by the relevant governing law: holder name, unit count (shares, membership interest units, partnership interest units, or fund interest units), class and series, restriction legends, endorsement history, authorized signatures, acquisition price, and governing agreement URIs. NFT transfer alone does not change registered ownership. Metadata must be explicitly mutated through the IssuanceManager, maintaining the distinction between token possession and registered ownership that corporate, LLC, partnership, and fund law requires.
 
-**cyberSCRIPs (ERC-20)** are fungible tokens generated from cyberCERTs via `scripifyCert()` and convertible back via `convertScripToCert()`. They are the DeFi composable layer: usable in AMMs (including LiquiLeX pools), lending protocols, vesting contracts, and as collateral. cyberSCRIPs are not wrappers or derivatives. They are securities in scrip form (DGCL §155 in the Delaware corp case, or the analogous contractual or statutory authority under the entity's governing law), with limited contingent rights specified in their Terms of Service and a deterministic in-protocol tieback to the cyberCERTs they were minted from. Every circulating cyberSCRIP traces, through the protocol's own logic, to a specific cyberCERT on the authoritative register.
+**cyberSCRIPs (ERC-20)** are fungible tokens generated from cyberCERTs via `scripifyCert()` and convertible back via `convertScripToCert()`. They are the DeFi composable layer: usable in AMMs, lending protocols, vesting contracts, and as collateral. cyberSCRIPs are not wrappers or derivatives. They are securities in scrip form (DGCL §155 in the Delaware corp case, or the analogous contractual or statutory authority under the entity's governing law), with limited contingent rights specified in their Terms of Service and a deterministic in-protocol tieback to the cyberCERTs they were minted from. Every circulating cyberSCRIP traces, through the protocol's own logic, to a specific cyberCERT on the authoritative register.
 
 The plain English version: a cyberCERT is your interest in the entity as it lives in the official records (a share of stock, an LLC membership interest, an LP unit, a fund interest, etc.). A cyberSCRIP is what you can trade or post as collateral when you do not need to be registered as a holder of record at that moment. Both are the same security in different forms, with bidirectional conversion always available.
 
@@ -165,7 +165,7 @@ Onchain primary fundraising. Issuers configure rounds with raise caps, ticket si
 Post negotiation settlement for secondary trades of fund interests, LLC membership interests, LP units, private company stock, and other private securities, across US and non-US jurisdictions. Counterparty discovery and bilateral negotiation happen wherever they happen (a partner platform's portal, direct introduction, broker matchmaking); cyberTRADE handles compliance verification, agreement execution, escrow, and atomic settlement. Two settlement paths are supported:
 
 - **Registered ledger path.** Edits to the existing cyberCERT (or burn-and-mint with new metadata) under issuer approval, with full holder cap, accreditation, qualified purchaser, and jurisdiction gating as configured per entity.
-- **Scrip path.** Settlement at the cyberSCRIP layer with deferred descripification, including the AMM native variant powered by LiquiLeX.
+- **Scrip path.** Settlement at the cyberSCRIP layer with deferred descripification, including the AMM native variant through LiquiLeX, which is not available yet.
 
 ### ACE (Asset Conversion to Equity)
 
@@ -173,7 +173,7 @@ Live at [ace.metalex.tech](https://ace.metalex.tech). Powered by `PumpCorpFactor
 
 ### LiquiLeX
 
-AMM native secondary liquidity for cyberSCRIPs. Uniswap v4 pools paired against stablecoins, with the `MetalexIssuerFeeHook` routing swap fees to MetaLeX and the issuer at configured rates. Two compliance models are supported: a whitelisted pool (full credential check on every swap via LeXcheX) and an open pool with compliance gated at the descripification boundary, optionally with a lighter zkPassport gate at the swap layer for sanctions and Reg S screening.
+AMM native secondary liquidity for cyberSCRIPs, in Uniswap v4 pools with the `MetalexIssuerFeeHook`. The hook takes a fixed 1% of each swap and splits it equally between MetaLeX and the issuer. No LeXcheX or zkPassport check runs on swaps. The cyberSCRIP's own transfer rules apply to each transfer, and compliance conditions run at descripification. LiquiLeX pools are not available yet: MetaLeX has not deployed the hook on any chain.
 
 ### cyberSign
 

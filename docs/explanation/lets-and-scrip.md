@@ -95,9 +95,10 @@ flowchart LR
 ```
 
 Because the register moves only at those two conversions, a company can
-choose where compliance runs. A whitelisted LiquiLeX pool checks credentials on every
-swap. An open pool leaves trading free, optionally screened with zkPassport,
-and runs the full gate when scrip converts into a LET.
+choose where compliance runs. A transfer whitelist on the scrip limits every
+transfer, in a pool or elsewhere, to whitelisted addresses. Without one,
+trading is open, no credential or zkPassport check runs on swaps, and the full
+gate runs when scrip converts into a LET.
 [Compliance architecture](compliance-architecture.md) covers both models.
 
 ## A secondary trade can settle on the register or in scrip
@@ -107,7 +108,7 @@ register route, a v5 company's DealManager runs an offer flow in which the
 buyer elects an exemption pathway, the pathway's conditions and the issuer's
 own conditions run, and settlement reduces or uses up the seller's LET and
 mints the buyer a new LET carrying the seller's endorsement. On the scrip
-route, the trade settles in scrip, on an AMM through LiquiLeX or otherwise,
+route, the trade settles in scrip, on an AMM or otherwise,
 and the buyer converts into a LET later if they want to be on the register.
 
 ## See also

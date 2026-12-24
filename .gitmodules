@@ -10,3 +10,6 @@
 [submodule "dependencies/openzeppelin-contracts-upgradeable"]
 	path = dependencies/openzeppelin-contracts-upgradeable
 	url = https://github.com/OpenZeppelin/openzeppelin-contracts-upgradeable
+[submodule "dependencies/uniswap-hooks"]
+	path = dependencies/uniswap-hooks
+	url = https://github.com/OpenZeppelin/uniswap-hooks.git
