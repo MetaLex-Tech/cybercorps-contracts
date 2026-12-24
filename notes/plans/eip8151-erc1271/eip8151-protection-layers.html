@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EIP-8151 protection layers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: a technical brief for MetaLeX engineering and legal review
+   IDEA a control-room panel: the protection layers drawn as sets, with each signature check as a dot
+   PICTURE an Euler diagram: rings for the layers that cover every flow, three overlapping bubbles inside for the per-flow layers
+   COLOUR steel ground, black ink, white panels, alarm red for what stalls
+   TYPE Inter Tight 600 + Inter
+   LAYOUT laptop: diagram 62% left, numbered key right; phone: title, diagram (scrolls sideways), key */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#ffffff,#20252a);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4a5359,#a3adb5);--rule:light-dark(#b9c2c9,#343b42);--red:light-dark(#d81f14,#ff5a4e);--redf:light-dark(#d81f1418,#ff5a4e22);--inkf:light-dark(#0b0c0d10,#eef1f314)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.2vw,46px);max-width:24ch}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:12px}
+h3{font-size:17px;line-height:1.25;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+code{font:500 .88em ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{font-size:17px;color:var(--mute);margin-top:14px}
+.split{display:grid;grid-template-columns:minmax(0,62fr) minmax(0,38fr);gap:clamp(20px,3vw,40px);margin-top:24px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:4px;padding:16px}
+.scroll{overflow-x:auto}
+.dia{display:block;width:100%;min-width:620px;height:auto}
+.dia text{font-family:Inter,sans-serif;font-size:15px;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.dia .sh{fill:none;stroke:var(--ink);stroke-width:1.5}
+.dia .sh.prop{stroke-dasharray:7 6}
+.dia .shl{font-weight:600;font-size:14px}
+.dia .set{stroke-width:2}
+.dia .s-stall{fill:var(--redf);stroke:var(--red)}
+.dia .s-exit,.dia .s-rot{fill:var(--inkf);stroke:var(--ink)}
+.dia .sl{font-family:"Inter Tight",sans-serif;font-weight:600;font-size:17px}
+.dia .red{fill:var(--red)}
+.dia .d{stroke:var(--ink);stroke-width:2}
+.dia .d.role{fill:var(--ink)}
+.dia .d.any{fill:var(--panel)}
+.dia .dn{font-weight:700;font-size:14px;stroke:none;text-anchor:middle;dominant-baseline:central}
+.dia .dn.role{fill:var(--panel)}
+.dia .empty{font-style:italic;fill:var(--mute);font-size:13px}
+.key{list-style:none;margin:0;padding:0}
+.key li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--rule)}
+.key li:first-child{border-top:0;padding-top:0}
+.n{width:28px;height:28px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font:700 14px "Inter Tight",sans-serif}
+.n.role{background:var(--ink);color:var(--panel)}
+.key b{display:block;font-weight:600;line-height:1.3}
+.key span.t{font-size:14px;color:var(--mute);display:block;line-height:1.4}
+.stall{color:var(--red);font-weight:600}
+.assume{border-left:5px solid var(--red);background:var(--redf);padding:12px 16px;margin:16px 0 0;max-width:none}
+.assume b{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--mute);margin:12px 0 0}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.sw{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink);display:inline-block}
+.sw.f{background:var(--ink)}
+.sw.r{border-radius:3px;border-style:dashed}
+.sw.s{border-radius:3px}
+.mx{border-collapse:collapse;width:100%;font-size:14px;margin-top:16px;background:var(--panel)}
+.mx th,.mx td{border:1px solid var(--rule);padding:9px 10px;text-align:left;vertical-align:top}
+.mx thead th{font-size:13px;vertical-align:bottom}
+.mx th small,.mx td small{display:block;font-weight:400;color:var(--mute);font-size:13px;line-height:1.35;margin-top:2px}
+.mx td.ok{font-weight:600}
+.mx td.no{background:var(--redf);color:var(--red);font-weight:600}
+.mx td.gap{font-weight:600;box-shadow:inset 4px 0 0 var(--red)}
+.mx td.na{color:var(--mute);background:repeating-linear-gradient(135deg,transparent 0 6px,var(--inkf) 6px 12px)}
+.find{margin-top:14px;padding:12px 14px;border-left:4px solid var(--red);background:var(--panel);font-size:15px}
+.layers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:8px}
+.layers .panel p{font-size:15px;margin:0}
+.tag{font-size:13px;font-weight:600;padding:1px 7px;border-radius:3px;white-space:nowrap;margin-left:6px;vertical-align:2px}
+.tag.today{background:var(--ink);color:var(--panel)}
+.tag.prop{border:1.5px dashed var(--ink)}
+.ev{font-size:13px;color:var(--mute);margin-top:6px!important}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px 40px}
+ul{margin:0;padding-left:20px}
+li{max-width:70ch}
+.cols li{margin-bottom:8px}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<section class="band">
+<div class="wrap">
+<h1>A migrated signer stalls three MetaLeX flows, but no funds stay locked</h1>
+<p class="lede">EIP-8151 makes <code>ecrecover</code> return empty output when the recovered address has code that is not empty and not an EIP-7702 delegation (<code>0xef0100</code>). Each dot below is one signature check. The bubble a dot sits in tells which protection covers it. The rings cover every check.</p>
+
+<div class="split">
+<figure class="panel" style="margin:0">
+<div class="scroll">
+<svg class="dia" viewBox="0 0 1000 660" role="img" aria-label="Euler diagram. Four rings cover all six signature checks: EIP-8151 scope, no gas stipend, UUPS upgrade and the proposed contract fix. Inside, three bubbles overlap: stalls, funds exit and signer can rotate. Round and secondary offer sit in stalls and funds exit. ParentCo sits in stalls and rotate. Registry sits in funds exit and rotate. LeXcheX and deployment metadata sit in rotate only.">
+<ellipse class="sh prop" cx="500" cy="350" rx="485" ry="305"/>
+<ellipse class="sh" cx="500" cy="350" rx="445" ry="273"/>
+<ellipse class="sh" cx="500" cy="350" rx="405" ry="241"/>
+<ellipse class="sh" cx="500" cy="350" rx="365" ry="209"/>
+<text class="shl" x="500" y="67" text-anchor="middle">7 · Contract fix in next upgrade (proposed)</text>
+<text class="shl" x="500" y="99" text-anchor="middle">6 · UUPS upgrade path on every affected proxy</text>
+<text class="shl" x="500" y="131" text-anchor="middle">2 · No fixed gas stipend: no break on activation day</text>
+<text class="shl" x="500" y="163" text-anchor="middle">1 · EIP-8151 rejects only non-7702 code; needs EIP-7851 first</text>
+
+<circle class="set s-stall" cx="438" cy="305" r="112"/>
+<circle class="set s-exit" cx="562" cy="305" r="112"/>
+<circle class="set s-rot" cx="500" cy="410" r="112"/>
+<text class="sl red" x="316" y="262" text-anchor="end">Stalls</text>
+<text x="316" y="284" text-anchor="end">deal cannot close</text>
+<text class="sl" x="684" y="262">4 · Funds exit</text>
+<text x="684" y="284">without ecrecover</text>
+<text class="sl" x="622" y="492">5 · Signer can rotate</text>
+<text x="622" y="514">or delegate</text>
+
+<g>
+<circle class="d role" cx="500" cy="238" r="17"/><text class="dn role" x="500" y="238">1</text>
+<circle class="d any" cx="500" cy="277" r="17"/><text class="dn" x="500" y="277">2</text>
+<circle class="d role" cx="428" cy="385" r="17"/><text class="dn role" x="428" y="385">3</text>
+<circle class="d any" cx="572" cy="385" r="17"/><text class="dn" x="572" y="385">4</text>
+<circle class="d role" cx="468" cy="472" r="17"/><text class="dn role" x="468" y="472">5</text>
+<circle class="d role" cx="532" cy="472" r="17"/><text class="dn role" x="532" y="472">6</text>
+</g>
+<text class="empty" x="500" y="338" text-anchor="middle">empty</text>
+</svg>
+</div>
+<div class="legend">
+<span><i class="sw f"></i>Signer holds a role (layer 3 rule can reach it)</span>
+<span><i class="sw"></i>Signer is any user</span>
+<span><i class="sw r"></i>Proposed</span>
+</div>
+</figure>
+
+<div>
+<ol class="key">
+<li><span class="n role">1</span><span><b>Round escrowed signature</b><span class="t"><span class="stall">Stalls.</span> Later <code>submitEOI</code> and <code>allocate</code> revert. Investor exits by <code>recallEOI</code>; owner can <code>reject</code>. No rotation for a signed round. PQ-15.</span></span></li>
+<li><span class="n">2</span><span><b>Secondary offer signature</b><span class="t"><span class="stall">Stalls.</span> Takers cannot accept. Offeror exits by <code>cancelOffer(offerId)</code>. Accepted settlements void after expiry. PQ-15.</span></span></li>
+<li><span class="n role">3</span><span><b>ParentCo standing signature</b><span class="t"><span class="stall">Stalls.</span> Child deployments revert. No funds held. Owner sets a new <code>parentCoSignatureHash</code>. PQ-17.</span></span></li>
+<li><span class="n">4</span><span><b>Registry party signature</b><span class="t">Party cannot sign or void directly. Finalizer-called voids skip the check. Party can name an EOA delegate with <code>setDelegation</code>. PQ-16, PQ-21.</span></span></li>
+<li><span class="n role">5</span><span><b>LeXcheX authority signature</b><span class="t">That admin cannot sign mints. Another <code>ADMIN_ROLE</code> EOA signs. PQ-17.</span></span></li>
+<li><span class="n role">6</span><span><b>Deployment metadata signature</b><span class="t">That officer cannot authorize a factory deployment. Another officer EOA signs. PQ-21.</span></span></li>
+</ol>
+<p class="find">The centre, where all three bubbles meet, is empty. Each stalled check has an exit or a rotation, never both. Checks 1 and 2 have no rotation, so only layer 7 closes them.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+<div class="wrap split" style="margin-top:0">
+<figure style="margin:0">
+<div class="scroll">
+<svg class="dia" viewBox="0 0 1000 440" role="img" aria-label="Set diagram of signer addresses. The ECDSA check passes for plain EOAs and EIP-7702 EOAs. It fails for contract wallets such as Safe already today. EIP-8151 moves migrated EOAs from pass to fail. That set is empty until EIP-7851 ships.">
+<rect x="20" y="40" width="960" height="380" rx="10" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="shl" x="40" y="72">Signer addresses</text>
+<ellipse class="set s-exit" cx="300" cy="250" rx="230" ry="140"/>
+<ellipse class="set s-stall" cx="720" cy="250" rx="230" ry="140"/>
+<text class="sl" x="300" y="140" text-anchor="middle">ECDSA check passes</text>
+<text class="sl red" x="720" y="140" text-anchor="middle">ECDSA check fails</text>
+<text x="230" y="215" text-anchor="middle">Plain EOA</text>
+<text x="230" y="290" text-anchor="middle">EOA with</text>
+<text x="230" y="312" text-anchor="middle">7702 delegation</text>
+<text x="790" y="215" text-anchor="middle">Contract wallet</text>
+<text x="790" y="237" text-anchor="middle">(Safe), today too</text>
+<ellipse cx="510" cy="300" rx="84" ry="46" fill="var(--panel)" stroke="var(--red)" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="510" y="296" text-anchor="middle" font-weight="600">EIP-7851 EOA</text>
+<text class="empty" x="510" y="318" text-anchor="middle">empty until 7851</text>
+<path d="M420 262 Q480 215 548 268" fill="none" stroke="var(--red)" stroke-width="2"/>
+<polygon points="552,272 538,268 548,258" fill="var(--red)"/>
+<text class="red" x="470" y="208" text-anchor="middle" font-weight="600">EIP-8151</text>
+</svg>
+</div>
+</figure>
+<div>
+<h2>EIP-8151 moves only one set, and that set is empty today</h2>
+<p>An EOA migrates under EIP-7851 when it turns off its ECDSA key. Its code changes from <code>0xef0100 || delegate</code> to <code>0xef0101 || delegate</code>, and calls still run the delegate's code. Without EIP-8151, its old key still passes. EIP-8151 moves it to "fails". This is layer 1: it protects users from a retired key, and it causes the stalls above.</p>
+<p>Contract wallets such as Safe already fail today. MetaLeX has no ERC-1271 check in <code>src/</code>. Layer 7 fixes both sets at once.</p>
+<p class="assume"><b>Layer 7 assumes that a migrated EOA's delegate code implements ERC-1271.</b>EIP-7851 does not require it. If the code does not implement it, the migrated signer still stalls the MetaLeX flows after layer 7. Only the registry has a way around it: a registry delegate.</p>
+</div>
+</div>
+</section>
+
+
+<section class="band">
+<div class="wrap">
+<h2>ecrecover with the old ECDSA key: every account state under every rule set</h2>
+<p>Each cell answers one question: does <code>ecrecover</code> return the account's address for a signature by its original ECDSA key? Our contracts on <code>develop</code> trust a signature only when it does. The columns are the rules on the network. The rows are what the account did.</p>
+<div class="scroll">
+<table class="mx">
+<thead><tr><th>Account state (code at the address)</th><th>Neither EIP<small>today</small></th><th>EIP-7851 only</th><th>EIP-8151 only</th><th>EIP-7851 and EIP-8151</th></tr></thead>
+<tbody>
+<tr><th>Plain EOA<small>empty code</small></th><td class="ok">Recovers</td><td class="ok">Recovers</td><td class="ok">Recovers</td><td class="ok">Recovers</td></tr>
+<tr><th>EIP-7702 EOA<small><code>0xef0100 || delegate</code>. Key still sends transactions.</small></th><td class="ok">Recovers</td><td class="ok">Recovers<small>Until the account turns off its key.</small></td><td class="ok">Recovers<small>EIP-8151 permits <code>0xef0100</code>.</small></td><td class="ok">Recovers<small>Until the account turns off its key.</small></td></tr>
+<tr><th>EIP-7702 delegation cleared<small>delegate set to address 0, code empty again</small></th><td class="ok">Recovers<small>Same as a plain EOA.</small></td><td class="ok">Recovers</td><td class="ok">Recovers</td><td class="ok">Recovers</td></tr>
+<tr><th>EIP-7851 EOA, key turned off<small><code>0xef0101 || delegate</code>. Needs EIP-7702 first. Key cannot send transactions.</small></th><td class="na">Cannot exist</td><td class="gap">Recovers<small>Retired key still signs in ECDSA-only contracts. Branch: rejected, ERC-1271 used.</small></td><td class="na">Cannot exist</td><td class="no">Empty output<small>Today: MetaLeX flows stall. Branch: ERC-1271 on the delegate's code.</small></td></tr>
+<tr><th>Contract account (Safe, smart wallet)<small>deployed code, no ECDSA key</small></th><td class="na">No key<small>Never recovers. ERC-1271 only.</small></td><td class="na">No key</td><td class="na">No key</td><td class="na">No key</td></tr>
+</tbody>
+</table>
+</div>
+<p class="ev">Hatched: the case cannot occur. Red edge: the post-quantum gap that EIP-8151 closes. Red fill: the only case that changes a result that works today, and it needs both EIPs and a signer who chooses to migrate. Sources: EIP-7851 and EIP-8151 drafts on eips.ethereum.org (both Draft). This table does not cover a way back from <code>0xef0101</code>.</p>
+</div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+<div class="wrap">
+<h2>Each layer, and the evidence for it</h2>
+<div class="layers">
+<div class="panel"><h3>1 · EIP-8151 scope<span class="tag today">Today</span></h3><p>Empty code and <code>0xef0100</code> pass. All other code fails, <code>0xef0101</code> included.</p><p class="ev">Source: EIP-8151 draft on eips.ethereum.org (Draft).</p></div>
+<div class="panel"><h3>2 · No gas stipend<span class="tag today">Today</span></h3><p>The cost rises to 3,200–6,100 gas. All calls forward full gas.</p><p class="ev">Checked: no <code>staticcall{gas</code> or <code>gas: 3000</code> in <code>src/</code>.</p></div>
+<div class="panel"><h3>3 · Key-migration rule<span class="tag prop">Proposed</span></h3><p>Role holders rotate before they migrate. Covers filled dots only.</p><p class="ev">Source: brief, Phase 1. No rule exists yet.</p></div>
+<div class="panel"><h3>4 · Exits without ecrecover<span class="tag today">Today</span></h3><p><code>cancelOffer</code> checks <code>msg.sender</code>. Finalizer voids skip the signature.</p><p class="ev">Checked: <code>SecondaryTradeStorage.sol:292</code>, <code>RoundManager.sol:663</code>, <code>CyberAgreementRegistry.sol:749</code>.</p></div>
+<div class="panel"><h3>5 · Rotate the signer<span class="tag today">Today</span></h3><p>New ParentCo hash, another admin or officer, or a registry delegate.</p><p class="ev">Checked: <code>ParentCoFactory.sol:196</code>, <code>CyberAgreementRegistry.sol:464</code>, <code>:1049</code>.</p></div>
+<div class="panel"><h3>6 · UUPS upgrade<span class="tag today">Today</span></h3><p>Six proxies. Stops nothing alone; it delivers layer 7.</p><p class="ev">Checked: <code>_authorizeUpgrade</code> in RoundManager, DealManager, Registry, ParentCoFactory, LeXcheXMinter, CyberCorpFactory.</p></div>
+<div class="panel"><h3>7 · Contract fix<span class="tag prop">Proposed</span></h3><p>ERC-1271 checked first, the round officer renews the escrowed signature, an offeror cancels and posts again, signatures of any length.</p><p><b>Assumes</b> a migrated EOA's delegate code implements ERC-1271. EIP-7851 does not require it.</p><p class="ev">Built on branch <code>exp/eip8151-erc1271</code>, not merged. The PR #216 attestation (Hexens MTLX1-24) stays. LeXcheXMinter is not changed.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap cols">
+<div>
+<h2>What to do now</h2>
+<ul>
+<li><b>December 2026:</b> write the key-migration rule (layer 3). It needs no contract change.</li>
+<li><b>Next planned upgrade (Safe / v6):</b> ship layer 7 in one release and one audit cycle. Do not make an emergency upgrade for a Draft EIP.</li>
+<li><b>If EIP-8151 is scheduled for Hegotá:</b> add fork tests that put non-7702 code at signer addresses with <code>vm.etch</code>.</li>
+</ul>
+</div>
+<div>
+<h2>Limits of this page</h2>
+<ul>
+<li>Checked at <code>develop</code> <code>1b6f4a6f</code>. Layer 3 and the PQ labels come from the brief (at <code>d5fc243</code>). Layer 1 and the ecrecover table come from the EIP drafts.</li>
+<li>Layer 4 can make users wait: <code>recallEOI</code> works only after the escrow expiry or the round end.</li>
+<li>The brief says check for code before ECDSA. The repo memory note "ECDSA first, then EIP-1271" says the opposite. Decide which rule holds.</li>
+<li>Layer 7 works for a migrated EOA only if its delegate code implements ERC-1271. Neither EIP requires it. Before layer 7 ships, check the delegate contracts that wallets use for EIP-7851.</li>
+<li>This page authorizes no contract change, upgrade or deployment.</li>
+</ul>
+</div>
+</div>
+</section>
+
+</body>
+</html>

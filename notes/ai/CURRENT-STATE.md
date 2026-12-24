@@ -19,6 +19,9 @@ have one. Do not assume another checkout's files are present here.
 
 ## Shared tasks
 
+- [Signatures from Safes and other contract wallets](tasks/contract-wallet-signatures.md): December 24; review and
+  real-Safe tests on top of PR #230, with an [upgrade plan](../plans/contract-wallet-signatures-upgrade-plan.md);
+  owner review pending, no live deployment.
 - [Control agreement encumbrances](tasks/control-agreement-encumbrance.md): specification revised for v5 and legally reviewed (revision 3), 2026-12-23; contract implementation awaits owner approval.
 - [SAFE LET image upgrade scripts](tasks/safe-let-image-upgrade.md): November 11;
   four-chain renderer deployment and Safe batch preparation, locally validated,

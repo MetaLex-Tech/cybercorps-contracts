@@ -52,7 +52,17 @@ library LeXcheXUtils {
         LeXcheXMinter.AuthorityData memory data,
         uint256 privKey
     ) internal pure returns (bytes memory signature) {
-        bytes32 digest = keccak256(
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(privKey, authorizationDigest(_domainSeparator, _typeHash, data));
+        signature = abi.encodePacked(r, s, v);
+    }
+
+    /// @dev The digest that an admin signs for a mint request.
+    function authorizationDigest(bytes32 _domainSeparator, bytes32 _typeHash, LeXcheXMinter.AuthorityData memory data)
+        internal
+        pure
+        returns (bytes32)
+    {
+        return keccak256(
             abi.encodePacked(
                 "\x19\x01",
                 _domainSeparator,
@@ -73,9 +83,36 @@ library LeXcheXUtils {
                 )
             )
         );
+    }
 
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(privKey, digest);
+    /// @dev Signs a renewal authorization for token `tokenId`, valid until `deadline`.
+    function signRenewalAuthorizationTypedData(
+        Vm vm,
+        bytes32 _domainSeparator,
+        bytes32 _typeHash,
+        LeXcheXMinter.AuthorityData memory data,
+        uint256 privKey,
+        uint256 tokenId,
+        uint256 deadline
+    ) internal pure returns (bytes memory signature) {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                _typeHash,
+                tokenId,
+                data.uuid,
+                data.owner,
+                keccak256(bytes(data.investorName)),
+                keccak256(bytes(data.investorType)),
+                keccak256(bytes(data.investorJurisdiction)),
+                keccak256(bytes(data.investorContact)),
+                data.mintPrice,
+                data.expiry,
+                data.paymentToken,
+                deadline
+            )
+        );
+        (uint8 v, bytes32 r, bytes32 s) =
+            vm.sign(privKey, keccak256(abi.encodePacked("\x19\x01", _domainSeparator, structHash)));
         signature = abi.encodePacked(r, s, v);
-        return signature;
     }
 }
