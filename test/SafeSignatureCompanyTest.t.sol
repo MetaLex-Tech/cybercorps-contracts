@@ -35,6 +35,7 @@ import {MockERC20} from "./mock/MockERC20.sol";
 /// | The same with one Safe owner's round signature                    | InvalidEscrowedSignature    |
 /// | Company and ticket in one Safe transaction                        | created and signed          |
 /// | Ticket signed by an officer Safe, accepted by an investor Safe    | the deal completes          |
+/// | Ticket that creates its LET contracts, sent by the Safe           | created and signed          |
 /// | Ticket proposed or accepted with one signer                       | SignatureVerificationFailed |
 /// | ParentCo officer Safe with two signers, one signer                | accepted, refused           |
 contract SafeSignatureCompanyTest is Test {
@@ -195,6 +196,31 @@ contract SafeSignatureCompanyTest is Test {
         assertEq(paymentToken.balanceOf(investorSafe), 0);
     }
 
+    /// @dev This function records the sender as the signer, so the Safe must send it.
+    function test_SafeOfficer_SendsTicketThatCreatesItsLetContracts() public {
+        (DealManager dealManager,) = _companyWithPrinter();
+        bytes32 id = _agreementId(address(dealManager), _parties());
+        SafeTestLib.exec(
+            vm,
+            officerSafe,
+            address(dealManager),
+            _newContractsTicket(SafeTestLib.sign(vm, officerSafe, _agreementDigest(id, officerSafe, 0), _keys(0, 1))),
+            _keys(1, 2)
+        );
+        assertTrue(registry.hasSigned(id, officerSafe));
+    }
+
+    function test_RevertIf_TicketThatCreatesItsLetContracts_TooFewSigners() public {
+        (DealManager dealManager,) = _companyWithPrinter();
+        bytes32 id = _agreementId(address(dealManager), _parties());
+        bytes memory data =
+            _newContractsTicket(SafeTestLib.sign(vm, officerSafe, _agreementDigest(id, officerSafe, 0), _keys(0)));
+        vm.prank(officerSafe);
+        (bool ok, bytes memory result) = address(dealManager).call(data);
+        assertFalse(ok);
+        assertEq(bytes4(result), CyberAgreementRegistry.SignatureVerificationFailed.selector);
+    }
+
     /*//////////////////////////////////////////////////////////////
                                 ParentCo
     //////////////////////////////////////////////////////////////*/
@@ -240,6 +266,16 @@ contract SafeSignatureCompanyTest is Test {
         dealManager.proposeAndSignDeal(
             printers, address(paymentToken), TICKET, CyberCorpHelper.TEMPLATE_ID, SALT, _globalValues(), _parties(),
             _certificates(), officerSafe, signature, _partyValues(), new address[](0), bytes32(0), START + 7 days
+        );
+    }
+
+    function _newContractsTicket(bytes memory signature) private view returns (bytes memory) {
+        return abi.encodeCall(
+            DealManager.proposeAndSignNewCertsDeal,
+            (
+                SALT, _certData(), CyberCorpHelper.TEMPLATE_ID, _globalValues(), _parties(), TICKET, _partyValues(),
+                signature, _certificates(), new address[](0), bytes32(0), START + 7 days, address(paymentToken)
+            )
         );
     }
 
