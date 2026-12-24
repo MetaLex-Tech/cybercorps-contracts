@@ -14,6 +14,30 @@ This interface is in the November 4 production source and requires the
 `AGENTIC_TRANSACTIONS_ENABLED` setting. This documentation review did not
 read the hosted setting. Availability of one action does not enable another.
 
+## Connect to the documentation MCP server
+
+The public MetaLeX documentation MCP server uses Streamable HTTP at
+`https://docs.metalex.tech/~gitbook/mcp`. Choose the command for your
+client in a project where you want to add this server.
+
+| Client | Terminal command |
+| --- | --- |
+| Claude Code | `claude mcp add --transport http metalex-docs https://docs.metalex.tech/~gitbook/mcp` |
+| Codex | `codex mcp add metalex-docs --url https://docs.metalex.tech/~gitbook/mcp` |
+| Google Antigravity | `agy mcp add --type http metalex-docs https://docs.metalex.tech/~gitbook/mcp` |
+
+In a new session, try a public example. Search with `searchDocumentation`
+for “tokenize part of a position”, then use `getPage` on the result for
+[the cap table](captable.md). Confirm which companies qualify before
+applying the answer. Keep private company information out of these requests.
+
+This server exposes documentation search, page retrieval, questions
+and feedback. It has no authority to read a private company file,
+prepare a transaction or sign. The [agent toolkit](https://github.com/MetaLex-Tech/cybercorps-contracts/tree/develop/agent-toolkit)
+includes a local example and client setup instructions. The
+[authorized app client](#use-an-mcp-client) described below requires
+separate access.
+
 ## Review and authorize
 
 Read the deterministic action summary and expand its documents. Check the
@@ -48,6 +72,26 @@ Deleting an unexecuted draft removes it; records with execution attempts
 are archived with their revisions and evidence.
 
 ## Use an MCP client
+
+The MetaLeX company MCP server uses Streamable HTTP and OAuth at
+`https://cybercorps.metalex.tech/mcp`. An agent can use it to read your
+company records and prepare actions. You need a MetaLeX account.
+
+| Client | How to connect |
+| --- | --- |
+| Claude | Open **Customize**, then **Connectors**. Select **Add**, then **Add custom connector**, and paste the server URL. |
+| ChatGPT | On chatgpt.com, open **Plugins** and select the plus button, then **Add custom MCP server**. Paste the server URL, choose OAuth and create the plugin. |
+| Claude Code | Run `claude mcp add --transport http metalex https://cybercorps.metalex.tech/mcp`, then run `/mcp` and select `metalex` to sign in. |
+| Codex | Run `codex mcp add metalex --url https://cybercorps.metalex.tech/mcp`, then `codex mcp login metalex`. |
+
+The [MCP page](https://app.metalex.tech/mcp) has steps for Cursor, VS Code
+and Gemini CLI. It also lists your connected agents and lets you revoke
+them.
+
+When the client asks, sign in to MetaLeX and choose the permissions. Company
+records include holder, investor and signer details, so limit the connection
+to the companies the agent needs. An agent that can prepare actions can also
+see your existing proposals and the records an action uses.
 
 The MCP scopes `agentic-transactions:read` and
 `agentic-transactions:write` control report access and preparation.

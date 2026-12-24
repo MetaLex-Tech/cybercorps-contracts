@@ -148,14 +148,27 @@ their own workflow under [Board approvals](#board-approvals).
 If creating a document is interrupted, the dialog tells you what it
 knows and does not let you submit twice:
 
-* **BoardRoom link needs recovery** means the registry transaction
-  succeeded but the archive link was not saved. Use **Retry BoardRoom
+* **boardRoom link needs recovery** means the registry transaction
+  succeeded but the archive link was not saved. Use **Retry boardRoom
   link**, or copy the agreement ID and use **Attach existing**, which
   then offers **Finish recovery** for that exact agreement.
 * **Outcome unknown** means your wallet may have sent the transaction but
   no receipt was confirmed. Do not submit again. **Check chain evidence**
   looks for it, and if it never landed, the dialog lets you reopen the
   same prepared agreement after you confirm that.
+
+## Board and stockholder consent
+
+A board consent records director action. A stockholder consent records
+holder action. Ask counsel to check the proposed action against the
+governing documents, applicable rules and voting groups. If both bodies
+must act, track each approval separately. A signed board consent alone
+does not demonstrate stockholder approval.
+
+For a written consent, open company Documents, select the supported
+body or bodies and check the exact clauses, exhibits and signer capacities.
+See [the preparation checklist](https://www.metalex.tech/guides/board-stockholder-consents).
+The issuance consent below covers a specific board workflow.
 
 ## Board approvals
 

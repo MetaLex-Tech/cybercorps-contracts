@@ -1,0 +1,4 @@
+interface:
+  display_name: "MetaLeX Governance"
+  short_description: "Approval checklist by body"
+  default_prompt: "Use $metalex-governance to review a fictional example and identify missing evidence."

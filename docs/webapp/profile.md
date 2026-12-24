@@ -9,7 +9,7 @@ every app reads it. When a founder reviews your expression of interest, or
 your name appears on a certificate, the details come from here. The profile
 belongs to your MetaLeX account, which can hold **several linked wallets**,
 so it stays the same when you switch between them. The cyberCORPs app,
-cyberRAISE, cyberSign and LeXcheX share one account card and menu, and show
+cyberRaise, cyberSign and LeXcheX share one account card and menu, and show
 the same profile and wallets.
 
 A profile is **optional but recommended**. You can stay anonymous.
@@ -99,7 +99,7 @@ wallet isn't linked to your profile.
 
 Clicking the card opens the account menu: **Profile**, **Wallet Settings**,
 the wallets connected in this browser (click one to make it active), **Link
-another wallet** and **Sign out**. In the cyberCORPs app and cyberRAISE the
+another wallet** and **Sign out**. In the cyberCORPs app and cyberRaise the
 menu also has **Your Multisigs**, **Delegation Settings**, **My grants**
 and **My formation orders**. From cyberSign and LeXcheX, **Profile** and
 **Wallet Settings** open the profile app in a new tab.
@@ -188,9 +188,9 @@ finalized; certificates assigned or transferred; agreements ready and fully
 signed; rounds closing. Each message links to the relevant page. In the
 chat, `/status` shows your subscription and `/stop` ends it.
 
-Inside the apps, the cyberRAISE sidebar shows counters too: on
-**Portfolio** for investors, and on **Raise** for founders with pending
-EOIs.
+Inside the apps, the cyberRaise sidebar shows counters too: on
+**My Holdings** for investors, and on **cyberRaise** for founders with
+pending expressions of interest.
 
 ## Delegate signing for a Safe
 

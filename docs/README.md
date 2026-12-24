@@ -21,6 +21,12 @@ contracts. The apps support Ethereum, Base, Arbitrum and selected workflows
 on Robinhood Chain. [Network availability](webapp/README.md#network-availability)
 depends on the workflow and the targeted company’s deployed contracts.
 
+## Find a workflow
+
+* [Set up a SAFE round with USDC](webapp/cyberraise.md#safe-round-in-usdc) or [pay for a Delaware formation](webapp/formation.md#delaware-incorporation-and-usdc-payment).
+* [Review a company file in Law Firm Space](webapp/law-firms.md) or [compare board and stockholder consent](webapp/boardroom.md#board-and-stockholder-consent).
+* [Connect an AI agent to the public docs](webapp/agentic-transactions.md#connect-to-the-documentation-mcp-server) or [review an action prepared in the app](webapp/agentic-transactions.md#review-and-authorize).
+
 ## Core terms
 
 * A **cyberCORP** is the company's onchain presence: its `CyberCorp` contract
@@ -59,7 +65,7 @@ rest.
 | Product | What it does | Guide |
 |---|---|---|
 | **cyberCORPs app** | Form a company or bring an existing one onchain, then run its cap table, board, grants and securities. | [Run your company](webapp/company.md) |
-| **cyberRAISE** | Primary fundraising rounds: SAFEs, SAFTs, SAFTEs, token warrants and priced equity. | [cyberRAISE](webapp/cyberraise.md) |
+| **cyberRaise** | Primary fundraising rounds: SAFEs, SAFTs, SAFTEs, token warrants and priced equity. | [cyberRaise](webapp/cyberraise.md) |
 | **ACE** | Rounds paid in a token community's own token. | [ACE](webapp/ace.md) |
 | **cyberSign** | Propose and sign agreements with public or private documents and a stated onchain, offchain or mixed execution policy. | [cyberSign](webapp/cybersign.md) |
 | **LeXcheX** | Accredited-investor and compliance credentials attached to a wallet. | [LeXcheX](webapp/lexchex.md) |

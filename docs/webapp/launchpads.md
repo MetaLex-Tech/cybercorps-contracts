@@ -88,10 +88,10 @@ its governance happen on the launchpad. In the app, the operator can:
   segregated portfolio alone, so no launchpad vote is needed to sign.
 
 The app does not show the cap table, the Tokenization Hub, boardRoom, the
-Incorporation Hub, grants or [cyberRAISE](cyberraise.md) for a segregated
+Incorporation Hub, grants or [cyberRaise](cyberraise.md) for a segregated
 portfolio. These are corporation and LLC workflows. If you open one of these
 pages from a link, the page says that it is not available for a segregated
-portfolio and offers the panel instead. cyberRAISE also refuses to start a
+portfolio and offers the panel instead. cyberRaise also refuses to start a
 round or a deal for a segregated portfolio, from the app and from an AI
 agent.
 
