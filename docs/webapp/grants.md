@@ -1,5 +1,5 @@
 ---
-description: Equity awards with onchain vesting, covering options, RSUs and restricted stock escrowed through MetaVesT
+description: Stock options, RSUs, restricted stock and ERC-20 token awards with onchain vesting through MetaVesT
 ---
 
 # Token grants and onchain vesting
@@ -8,8 +8,12 @@ The **Grants** area issues equity awards to service providers (stock
 options, RSUs and restricted stock) and escrows them onchain in
 **MetaVesT**, so the chain enforces the vesting schedule. The recipient
 signs the award agreement in **cyberSign**, and the award appears on the
-[cap table](captable.md) like any other position. Grants run on Base and
-Ethereum mainnet.
+[cap table](captable.md) like any other position. Grants run on Ethereum
+mainnet, Base, Arbitrum One and Robinhood Chain. Payments use USDC, or USDG
+on Robinhood Chain.
+
+To vest a project token, governance token or stablecoin instead of company
+stock, see [Award an ERC-20 token](#award-an-erc-20-token).
 
 A grant is a cap table position on an underlying stock class (Common or
 Preferred) whose scrip sits in a vesting escrow. It never becomes a
@@ -290,6 +294,49 @@ embedded in [My Holdings](holders.md).
 * **Imported and no-agreement grants stay offchain.** They count fully
   on the cap table but cannot be escrowed.
 * **Treat a signing link as private.** Send it only to the recipient.
+
+## Award an ERC-20 token
+
+**Token awards** put an ordinary ERC-20 token on a vesting schedule for one
+recipient. They use the same vesting contracts as equity grants, on the same
+networks. They are separate from equity: a token award has no exercise price
+and adds nothing to the cap table. Corporations and LLCs can create them.
+
+Open [Token awards](https://cybercorps.metalex.tech/mainframe/token-awards)
+and choose **New token award**:
+
+1. **Token**: paste the token's contract address or search for a well-known
+   token. The token must exist on the company's network.
+2. **Recipient**: enter a name and wallet. The name goes in the public onchain
+   agreement, and only that wallet can accept the award.
+3. **Amount and schedule**: release tokens steadily between two dates, with an
+   optional cliff, or all on one date. Vested tokens can be claimed as they
+   vest, or you can hold them back until a separate unlock schedule.
+4. **Award agreement**: upload the PDF that both sides sign. MetaLeX does not
+   write this document. It is stored publicly on IPFS, so leave out private
+   details.
+
+Your wallet signs the agreement, approves the token and sends the award. Copy
+the acceptance link and send it to the recipient. The tokens stay in the
+company's wallet until the recipient accepts, so keep enough there.
+
+Recipients accept and claim from **My token awards** in
+[My Holdings](holders.md). Before accepting, a recipient should check who sent
+the award and compare the token's address with the issuer's own website.
+
+* **Cancel award** withdraws an award that the recipient has not accepted.
+* **End vesting** stops an accepted award. Unvested tokens return to the
+  company's wallet, and the recipient keeps what has vested. This cannot be
+  undone.
+
+The wallet that sends token awards must be an owner's own wallet. A contract
+wallet such as a Safe cannot send them. The app refuses tokens that charge a
+transfer fee, tokens it recognizes as rebasing, paused tokens and the company's
+own scrip. If the app cannot test the transfer on your network, it asks you to
+confirm that the token charges no transfer fee and does not rebase.
+
+MetaLeX charges no fee to create, vest, claim, cancel or end a token award. You
+pay network gas.
 
 ## Declare a stock plan's underlying class
 
