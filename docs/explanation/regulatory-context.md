@@ -29,8 +29,9 @@ a v5 company, cap scrip holders on the scrip itself (see
 Reg S covers offers and sales made outside the United States. The protocol
 supports
 it through `NonUSNationalityCondition`, which checks a zkPassport proof of
-non-US nationality, through Reg S agreement templates, and through LiquiLeX
-pools run either whitelisted or open with the matching gate.
+non-US nationality, and through Reg S agreement templates. That check runs
+where a company installs the condition, such as at issuance or at conversion
+into a LET. It does not run on swaps of scrip in an AMM pool.
 
 ## Secondary resales
 

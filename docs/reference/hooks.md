@@ -71,18 +71,32 @@ For per-LET switches, use the LET contract's own `setTokenTransferable`
 ### `MetalexIssuerFeeHook`
 
 In [`src/hooks/uniswap/`](https://github.com/MetaLex-Tech/cybercorps-contracts/tree/develop/src/hooks/uniswap).
-A Uniswap v4 hook for **LiquiLeX** AMM pools that splits swap fees between
-MetaLeX and the issuer, so a scrip/stablecoin pool pays the issuer onchain
-on every trade.
+A Uniswap v4 hook for **LiquiLeX** pools. It takes 1% of each swap and
+splits it equally between MetaLeX and the company that issued the scrip.
+MetaLeX has not deployed it on any chain yet.
 
-* Per-pool configuration through `setPoolConfig` (`onlyAdmin`): a
-  `PoolFeeConfig` with the MetaLeX and issuer recipients, `metalexFeeBps`
-  / `issuerFeeBps` (their sum capped at 10 000 bps), and an `enabled`
-  flag.
-* Registers `beforeSwap` / `afterSwap` permissions with return deltas and
-  handles **all four swap flows**: exact-input swaps are charged in
-  `beforeSwap` and exact-output swaps in `afterSwap`, in both directions
-  (`zeroForOne` and `oneForZero`).
+* **Fixed fee.** `FEE_BPS` is a constant 100 basis points of the swap side
+  that the trader did not fix: the output of an exact-input swap, or the
+  input of an exact-output swap. The fee rounds up, and an odd base unit goes
+  to the company. No function raises the fee or changes the split.
+* **One-way switch-off of MetaLeX's half.** `switchOffMetalexFee()` (admins on
+  the hook's own `BorgAuth`) ends MetaLeX's half for new swaps in all pools of
+  the hook. The company's half does not change, and the trader pays only that
+  half. It cannot be undone, and no function ends the company's half.
+* **Registration.** `registerPool(key, recipient)` must run before a pool is
+  initialized. The caller must be an owner on the `BorgAuth` of every scrip
+  in the pool. `setIssuerRecipient(id, recipient)` is open only to the
+  current recipient.
+* **Payouts.** The hook holds fees as ERC-6909 claims on the `PoolManager`,
+  recorded per pool, currency and recipient in `accruedFees`. Anyone can call
+  `payIssuer(id, currency)` or `payMetalex(id, currency)`, which pay only the
+  recorded recipients.
+* **No compliance check.** The hook reads no credential and no zkPassport
+  proof. The scrip's own transfer rules apply to each transfer.
 
-Uniswap v4 also places requirements on the hook's address; the source
-documents them.
+The hook extends `BaseHook` from OpenZeppelin's `uniswap-hooks` and uses the
+`beforeInitialize`, `afterSwap` and `afterSwapReturnDelta` permissions.
+
+Uniswap v4 reads a hook's permissions from the low 14 bits of its address.
+[`script/deploy-scrip-pool-fee-hook.s.sol`](https://github.com/MetaLex-Tech/cybercorps-contracts/blob/develop/script/deploy-scrip-pool-fee-hook.s.sol)
+finds a CREATE2 salt that gives a matching address.
