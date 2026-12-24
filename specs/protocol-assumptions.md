@@ -244,6 +244,46 @@ Control under UCC §8-106 (control of securities) helps the secured party only i
 
 The contract registers units on the secured party's instruction. It does not check statutory notice, commercial reasonableness, surplus, redemption, the borrower's consent to acceptance in satisfaction, or a bankruptcy stay. The recorded basis is the secured party's statement. Never describe a registration as proof of a completed foreclosure or a discharged debt.
 
+## Vesting schedules
+
+These entries support the proposed [vesting schedules and milestones](../notes/plans/vesting-schedules-and-milestones-spec.md). The contracts are in the MetaVesT repository. Nothing here is implemented.
+
+### VEST-001
+
+**Exact installments · Invariant · Protocol · Proposed**
+
+A scheduled award vests the last listed total whose time has passed, and nothing between dates. Withdrawal, exercise, repurchase, recovery and voting power use that same amount. Test one second before, at and after each date.
+
+### VEST-002
+
+**Signed terms are the executed terms · Invariant · Protocol · Proposed**
+
+Both parties' signatures cover every value that changes the award, including the full schedule, recipient, milestones, conditions, price and deadlines. Change each value alone and require a refusal.
+
+### VEST-003
+
+**Units are conserved · Invariant · Protocol · Proposed**
+
+Vested, unvested, withdrawn, exercised, repurchased and recovered units always equal the funded amount, including after termination, milestone removal and amendment.
+
+### VEST-004
+
+**Dates and rounding come from the app · Trust assumption · Protocol · Proposed**
+
+The contract checks order and totals. It doesn't check that the list matches the agreement's prose. The app builds the list, prints it in the agreement and recomputes it before signing. Test month ends, leap years and every cadence.
+
+### VEST-005
+
+**Milestones and departure reasons are company statements · Trust assumption · Pro · Proposed**
+
+The company states that a milestone was met and why service ended. The contract records the statement and doesn't verify it. The agreement must say who decides and how a dispute is handled.
+
+### VEST-006
+
+**Existing awards keep their behavior · Scope limit · Protocol · Proposed**
+
+Existing awards and pending deals keep their contracts, storage layout, events and continuous vesting. Readers check the award version and refuse an unknown one.
+
 ## Deployment scope
 
 ### TECH-001
