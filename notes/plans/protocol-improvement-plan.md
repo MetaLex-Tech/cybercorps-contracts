@@ -236,6 +236,12 @@ A holder, lender and company agree that stated units on a LET are encumbered. Th
 
 ---
 
+## P5 — Vesting schedules and milestones that match the agreement — `PROPOSED`
+
+A MetaVesT award vests on the exact dates and in the exact amounts of the signed agreement, for options, restricted stock and RSUs. The company can confirm milestones, and options end on the agreed date. Full specification: [vesting-schedules-and-milestones-spec.md](vesting-schedules-and-milestones-spec.md), 2026-12-24. The contracts are in MetaVesT. No contract code.
+
+---
+
 ## Backlog (unprioritized)
 
 _(none yet — add future protocol improvements here)_
