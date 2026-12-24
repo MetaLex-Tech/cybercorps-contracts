@@ -124,6 +124,7 @@ library RoundManagerStorage {
     error SignedEndTimeAlreadySet();
     error SignedEndTimeMismatch();
     error InvalidEscrowedSignature();
+    error NotCompanyOfficer(address signer);
     error EndTimeReductionRestricted();
     error EndTimeAfterMinimumDeadline();
     error ArrayLengthMismatch();
@@ -725,8 +726,8 @@ library RoundManagerStorage {
     /// @notice Replaces the officer's round signature with a new signature over the same round terms.
     /// The officer signs again when the old signature stops working, for example after the officer's
     /// account moves to contract code or a multisig officer changes its signers.
-    /// The signature must not be empty, as at round creation. Each later cert carries it as the issuer's
-    /// signature.
+    /// As at round creation, the signature must not be empty and the signer must be a current officer. Each
+    /// later cert carries the signature as the issuer's signature.
     /// @dev Called via delegatecall from RoundManager. external to keep this off RoundManager's bytecode.
     function renewEscrowedSignature(bytes32 roundId, bytes calldata signature) external {
         Round storage round = getRound(roundId);
@@ -736,6 +737,9 @@ library RoundManagerStorage {
             EIP712_NAME, EIP712_VERSION, address(this), round.authorityOfficer,
             _escrowedStructHash(round, _signedEndTime(round)), signature
         )) revert InvalidEscrowedSignature();
+        if (!ICyberCorp(LexScrowStorage.getCorp()).isCyberCORPOfficer(round.authorityOfficer)) {
+            revert NotCompanyOfficer(round.authorityOfficer);
+        }
         round.escrowedSignature = signature;
         emit EscrowedSignatureRenewed(roundId);
     }

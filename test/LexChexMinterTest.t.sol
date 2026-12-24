@@ -44,6 +44,7 @@ import {BorgAuth} from "../src/libs/auth.sol";
 import {CyberAgreementRegistry} from "../src/CyberAgreementRegistry.sol";
 import {CyberAgreementUtils} from "./libs/CyberAgreementUtils.sol";
 import {LeXcheXUtils} from "./libs/LeXcheXUtils.sol";
+import {SafeTestLib} from "./libs/SafeTestLib.sol";
 import {MigratedAccount, MigratedAccountLib} from "./libs/MigratedAccount.sol";
 import {ERC1967ProxyLib} from "./libs/ERC1967ProxyLib.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
@@ -78,6 +79,7 @@ contract PaymentToken is ERC20 {
 /// | Admin EOA                         | malformed bytes        | InvalidSignature        | test_RevertIf_RequestMintMalformedAuthoritySignature    |
 /// | Admin with code, ECDSA key off    | new key (ERC-1271)     | accepted                | test_Request*_ERC1271Authority                          |
 /// | Admin with code, ECDSA key off    | old key                | InvalidSignature        | test_RevertIf_RequestMint_ERC1271AuthorityOldKey        |
+/// | Safe, 2 of 3 owners sign          | Safe signature         | accepted once an admin  | test_RequestMint_SafeAuthority                          |
 /// | Admin with EIP-7702 delegation    | its own key            | accepted                | test_RequestMint_EIP7702Authority                       |
 ///
 /// Renewal authorizations (MTLX1-17). An admin signs `RenewalAuthorityData`, which names the token and a
@@ -839,6 +841,38 @@ contract LexChexMinterTest is Test {
 
         vm.expectRevert(LeXcheXMinter.InvalidSignature.selector);
         _requestMint(r, authority, oldKeySig);
+    }
+
+    function test_RequestMint_SafeAuthority() public {
+        SafeTestLib.install(vm);
+        address[] memory owners = new address[](3);
+        uint256[] memory allKeys = new uint256[](3);
+        for (uint256 i = 0; i < 3; i++) {
+            (owners[i], allKeys[i]) = makeAddrAndKey(string.concat("safeOwner", vm.toString(i)));
+        }
+        address safe = SafeTestLib.deploy(owners, 2, 1);
+        uint256 adminRole = coreAuth.ADMIN_ROLE();
+        LeXcheXMinter.MintRequest memory r = _baseRequest();
+        bytes32 digest = LeXcheXUtils.authorizationDigest(
+            lexchexMinter.DOMAIN_SEPARATOR(), lexchexMinter.AUTHORITY_TYPEHASH(), _authorityData(r)
+        );
+        uint256[] memory signers = new uint256[](2);
+        (signers[0], signers[1]) = (allKeys[0], allKeys[1]);
+        bytes memory sig = SafeTestLib.sign(vm, safe, digest, signers);
+
+        // The Safe is not an admin yet.
+        vm.expectRevert(abi.encodeWithSelector(BorgAuth.BorgAuth_NotAuthorized.selector, adminRole, safe));
+        _requestMint(r, safe, sig);
+        vm.prank(owner);
+        coreAuth.updateRole(safe, adminRole);
+
+        signers = new uint256[](1);
+        signers[0] = allKeys[0];
+        bytes memory tooFew = SafeTestLib.sign(vm, safe, digest, signers);
+        vm.expectRevert(LeXcheXMinter.InvalidSignature.selector);
+        _requestMint(r, safe, tooFew);
+
+        assertEq(lexchex.ownerOf(_requestMint(r, safe, sig)), user1, "token should be owned by user 1");
     }
 
     function test_RequestMint_EIP7702Authority() public {
