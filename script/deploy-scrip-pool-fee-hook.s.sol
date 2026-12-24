@@ -14,7 +14,7 @@ import {HookAddressMiner} from "./libs/HookAddressMiner.sol";
 ///
 ///         The hook is not upgradeable, and its address is part of the identity of every pool that uses it. Its
 ///         PoolManager, BorgAuth and MetaLeX recipient cannot change after deployment. The only power that the
-///         BorgAuth gives is to switch the fee off for good.
+///         BorgAuth gives is to switch MetaLeX's half of the fee off for good.
 ///
 ///         - Ethereum, Base, Arbitrum, Optimism and Robinhood Chain: the MetaLeX Labs treasury Safe receives the
 ///           MetaLeX half of the fees and owns the BorgAuth. The script stops if the Safe has no code there.
@@ -96,7 +96,7 @@ contract DeployScripPoolFeeHookScript is Script {
         require(address(hook.poolManager()) == poolManager, "Wrong PoolManager");
         require(address(hook.AUTH()) == auth, "Wrong BorgAuth");
         require(hook.metalexRecipient() == recipient, "Wrong MetaLeX recipient");
-        require(!hook.feesSwitchedOff(), "Fees are switched off");
+        require(!hook.metalexFeeSwitchedOff(), "MetaLeX's fee is switched off");
         require(BorgAuth(auth).userRoles(recipient) == BorgAuth(auth).OWNER_ROLE(), "Wrong BorgAuth owner");
     }
 }

@@ -19,8 +19,9 @@ import {BorgAuth, IBorgAuthACL} from "../../libs/auth.sol";
 /// @notice Uniswap v4 hook for pools of a company's scrip. It takes 1% of each swap and splits it equally
 ///         between MetaLeX and the company that issued the scrip.
 ///
-///         - The fee and the split are constants. MetaLeX can switch the fee off for all pools of this hook.
-///           Nobody can raise it, change the split or switch it on again.
+///         - The fee and the split are constants. MetaLeX can switch its own half off for all pools of this
+///           hook. The company's half continues, and the trader pays that much less. Nobody can raise the fee,
+///           change the split, switch the company's half off or switch MetaLeX's half on again.
 ///         - A pool cannot exist before an owner of the company registers it and names the issuer recipient.
 ///           The hook reads that authority live from the scrip's own BorgAuth. MetaLeX has no part in it.
 ///         - The fee comes from the side of the swap that the trader did not fix: the output of an exact-input
@@ -40,7 +41,8 @@ contract MetalexIssuerFeeHook is BaseHook, IUnlockCallback, IBorgAuthACL {
         uint128 issuer;
     }
 
-    /// @notice The total fee, in basis points of the swap side that the trader did not fix.
+    /// @notice The total fee while both halves apply, in basis points of the swap side that the trader did not
+    ///         fix.
     uint256 public constant FEE_BPS = 100;
     uint256 public constant BPS_DENOMINATOR = 10_000;
 
@@ -50,14 +52,14 @@ contract MetalexIssuerFeeHook is BaseHook, IUnlockCallback, IBorgAuthACL {
     ///      it needs leaves 1/64 of the gas, too little to finish the registration.
     uint256 internal constant AUTH_PROBE_GAS = 100_000;
 
-    /// @notice MetaLeX's access control. Its admins can call `switchOffFees` and nothing else.
+    /// @notice MetaLeX's access control. Its admins can call `switchOffMetalexFee` and nothing else.
     BorgAuth public immutable override AUTH;
 
     /// @notice Receives the MetaLeX half of every pool's fees.
     address public immutable metalexRecipient;
 
-    /// @notice True after MetaLeX switches the fee off. It never becomes false again.
-    bool public feesSwitchedOff;
+    /// @notice True after MetaLeX switches its half of the fee off. It never becomes false again.
+    bool public metalexFeeSwitchedOff;
 
     /// @notice Receives the issuer half of a pool's fees. Zero for a pool that is not registered.
     mapping(PoolId id => address recipient) public issuerRecipient;
@@ -76,7 +78,7 @@ contract MetalexIssuerFeeHook is BaseHook, IUnlockCallback, IBorgAuthACL {
     event IssuerRecipientChanged(PoolId indexed id, address indexed from, address indexed to);
     event FeesAccrued(PoolId indexed id, Currency indexed currency, uint256 metalexAmount, uint256 issuerAmount);
     event FeesPaid(PoolId indexed id, Currency indexed currency, address indexed recipient, uint256 amount);
-    event FeesSwitchedOff(address indexed admin);
+    event MetalexFeeSwitchedOff(address indexed admin);
 
     error ZeroAddress();
     error NotAContract(address account);
@@ -86,7 +88,7 @@ contract MetalexIssuerFeeHook is BaseHook, IUnlockCallback, IBorgAuthACL {
     error NoScripInPool();
     error NotIssuerRecipient();
     error NothingToPay();
-    error FeesAlreadySwitchedOff();
+    error MetalexFeeAlreadySwitchedOff();
 
     constructor(IPoolManager poolManager_, BorgAuth auth_, address metalexRecipient_) BaseHook(poolManager_) {
         if (address(poolManager_).code.length == 0) revert NotAContract(address(poolManager_));
@@ -148,13 +150,13 @@ contract MetalexIssuerFeeHook is BaseHook, IUnlockCallback, IBorgAuthACL {
     // Fees
     // ========================
 
-    /// @notice Switches the fee off for all new swaps in all pools of this hook, permanently. Fees that are
-    ///         already collected stay payable.
-    function switchOffFees() external {
+    /// @notice Switches MetaLeX's half of the fee off for all new swaps in all pools of this hook, permanently.
+    ///         The company's half does not change. Fees that are already collected stay payable to both.
+    function switchOffMetalexFee() external {
         AUTH.onlyRole(AUTH.ADMIN_ROLE(), msg.sender);
-        if (feesSwitchedOff) revert FeesAlreadySwitchedOff();
-        feesSwitchedOff = true;
-        emit FeesSwitchedOff(msg.sender);
+        if (metalexFeeSwitchedOff) revert MetalexFeeAlreadySwitchedOff();
+        metalexFeeSwitchedOff = true;
+        emit MetalexFeeSwitchedOff(msg.sender);
     }
 
     /// @notice Pays a pool's collected issuer fees in one currency to the issuer recipient. Anyone can call it.
@@ -199,8 +201,6 @@ contract MetalexIssuerFeeHook is BaseHook, IUnlockCallback, IBorgAuthACL {
         override
         returns (bytes4, int128)
     {
-        if (feesSwitchedOff) return (this.afterSwap.selector, 0);
-
         bool exactInput = params.amountSpecified < 0;
         (Currency currency, int256 signedAmount) = exactInput == params.zeroForOne
             ? (key.currency1, int256(delta.amount1()))
@@ -212,6 +212,11 @@ contract MetalexIssuerFeeHook is BaseHook, IUnlockCallback, IBorgAuthACL {
         // An odd base unit goes to the issuer.
         uint256 metalexAmount = fee / 2;
         uint256 issuerAmount = fee - metalexAmount;
+        if (metalexFeeSwitchedOff) {
+            // The trader keeps MetaLeX's half. The issuer's half is the same as before.
+            metalexAmount = 0;
+            fee = issuerAmount;
+        }
 
         PoolId id = key.toId();
         AccruedFees storage accrued = accruedFees[id][currency];

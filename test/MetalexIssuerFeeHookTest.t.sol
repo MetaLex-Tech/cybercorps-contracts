@@ -149,7 +149,7 @@ contract MetalexIssuerFeeHookTest is ScripPoolFixture {
         assertEq(address(hook.AUTH()), address(metalexAuth));
         assertEq(hook.metalexRecipient(), metalexRecipient);
         assertEq(hook.FEE_BPS(), 100);
-        assertFalse(hook.feesSwitchedOff());
+        assertFalse(hook.metalexFeeSwitchedOff());
         assertEq(uint160(address(hook)) & Hooks.ALL_HOOK_MASK, HOOK_FLAGS);
     }
 
@@ -533,39 +533,134 @@ contract MetalexIssuerFeeHookTest is ScripPoolFixture {
     // Switch-off
     // ========================
 
-    function test_switchOffFees_onlyAMetalexAdmin() public {
+    function test_switchOffMetalexFee_onlyAMetalexAdminAndOnlyOnce() public {
         address[3] memory others = [stranger, acme.owner, metalexRecipient];
         for (uint256 i = 0; i < others.length; i++) {
             vm.prank(others[i]);
             vm.expectRevert(_notAuthorized(98, others[i]));
-            hook.switchOffFees();
+            hook.switchOffMetalexFee();
+        }
+        assertFalse(hook.metalexFeeSwitchedOff());
+
+        vm.startPrank(metalexAdmin);
+        vm.expectEmit(true, true, true, true, address(hook));
+        emit MetalexIssuerFeeHook.MetalexFeeSwitchedOff(metalexAdmin);
+        hook.switchOffMetalexFee();
+        assertTrue(hook.metalexFeeSwitchedOff());
+        vm.expectRevert(MetalexIssuerFeeHook.MetalexFeeAlreadySwitchedOff.selector);
+        hook.switchOffMetalexFee();
+        vm.stopPrank();
+    }
+
+    /// The same swap before and after the switch, for all four swap types and down to one base unit: the issuer
+    /// gets the same amount, MetaLeX gets nothing, and the trader keeps exactly MetaLeX's half.
+    function testFuzz_switchOffMetalexFee_leavesTheIssuerHalfAndLowersTheTradersCost(
+        bool zeroForOne,
+        bool exactInput,
+        bool tiny,
+        uint256 size
+    ) public {
+        _open(key, acme);
+        size = bound(size, 1, tiny ? 1000 : 1_000_000 ether);
+        _checkSwapAcrossTheSwitch(zeroForOne, exactInput, size);
+    }
+
+    /// Sizes at each side of the points where the fee grows by one base unit.
+    function test_switchOffMetalexFee_roundsTinySwapsAsBefore() public {
+        _open(key, acme);
+        uint256[9] memory sizes = [uint256(1), 2, 98, 99, 100, 101, 199, 200, 301];
+        for (uint256 i = 0; i < sizes.length; i++) {
+            for (uint256 kind = 0; kind < 4; kind++) {
+                _checkSwapAcrossTheSwitch(kind % 2 == 0, kind < 2, sizes[i]);
+            }
         }
     }
 
-    function test_switchOffFees_endsTheFeeForGoodAndKeepsOldFeesPayable() public {
+    function _checkSwapAcrossTheSwitch(bool zeroForOne, bool exactInput, uint256 size) internal {
+        int256 amountSpecified = exactInput ? -int256(size) : int256(size);
+        bool feeIn1 = exactInput == zeroForOne;
+        Currency feeCurrency = feeIn1 ? key.currency1 : key.currency0;
+
+        uint256 snapshot = vm.snapshotState();
+        BalanceDelta delta = _swap(key, trader, zeroForOne, amountSpecified);
+        int256 fixedBefore = feeIn1 ? delta.amount0() : delta.amount1();
+        int256 otherBefore = feeIn1 ? delta.amount1() : delta.amount0();
+        (uint256 metalexBefore, uint256 issuerBefore) = _accrued(id, feeCurrency);
+
+        assertTrue(vm.revertToState(snapshot));
+        vm.prank(metalexAdmin);
+        hook.switchOffMetalexFee();
+        delta = _swap(key, trader, zeroForOne, amountSpecified);
+        (uint256 metalex, uint256 issuer) = _accrued(id, feeCurrency);
+
+        assertEq(metalex, 0, "nothing for MetaLeX");
+        assertEq(issuer, issuerBefore, "the issuer's half is the same");
+        assertEq(feeIn1 ? delta.amount0() : delta.amount1(), fixedBefore, "the side that the trader fixed");
+        assertEq(
+            feeIn1 ? delta.amount1() : delta.amount0(),
+            otherBefore + int256(metalexBefore),
+            "the trader keeps MetaLeX's half"
+        );
+        assertEq(_claims(feeCurrency), issuer, "claims back the issuer's half only");
+        assertEq(_claims(feeIn1 ? key.currency0 : key.currency1), 0, "one currency only");
+
+        // The pool moved `other + metalex + issuer` on this side, so the total fee was 1% of that, rounded up.
+        uint256 gross = exactInput
+            ? uint256(otherBefore) + metalexBefore + issuerBefore
+            : uint256(-otherBefore) - metalexBefore - issuerBefore;
+        uint256 total = (gross + 99) / 100;
+        assertEq(issuer, total - total / 2, "half of 1%, odd unit to the issuer");
+        assertTrue(vm.revertToState(snapshot));
+    }
+
+    /// Fees from before the switch stay payable to both, and only the issuer's grow after it.
+    function test_switchOffMetalexFee_paysBothSidesAcrossTheSwitch() public {
+        _open(key, acme);
+        _swap(key, trader, true, -1000 ether);
+        (uint256 metalexOld, uint256 issuerOld) = _accrued(id, key.currency1);
+        assertGt(metalexOld, 0);
+
+        vm.prank(metalexAdmin);
+        hook.switchOffMetalexFee();
+        _swap(key, trader, true, -1000 ether);
+        _swap(key, trader, false, 1000 ether);
+        _swap(key, trader, true, 1000 ether);
+        _swap(key, trader, false, -1000 ether);
+
+        (uint256 metalex1, uint256 issuer1) = _accrued(id, key.currency1);
+        (uint256 metalex0, uint256 issuer0) = _accrued(id, key.currency0);
+        assertEq(metalex1, metalexOld, "MetaLeX's old fees do not change");
+        assertEq(metalex0, 0);
+        assertGt(issuer1, issuerOld);
+        assertGt(issuer0, 0);
+        assertEq(_claims(key.currency1), metalex1 + issuer1, "claims back the fees");
+        assertEq(_claims(key.currency0), issuer0);
+
+        assertEq(hook.payMetalex(id, key.currency1), metalexOld);
+        assertEq(key.currency1.balanceOf(metalexRecipient), metalexOld);
+        assertEq(hook.payIssuer(id, key.currency1), issuer1);
+        assertEq(hook.payIssuer(id, key.currency0), issuer0);
+        assertEq(key.currency1.balanceOf(issuerRecipient), issuer1);
+        assertEq(key.currency0.balanceOf(issuerRecipient), issuer0);
+        assertEq(_claims(key.currency0) + _claims(key.currency1), 0);
+
+        // After the payouts, a new swap owes the issuer only.
+        _swap(key, trader, true, -1000 ether);
+        vm.expectRevert(MetalexIssuerFeeHook.NothingToPay.selector);
+        hook.payMetalex(id, key.currency1);
+        assertGt(hook.payIssuer(id, key.currency1), 0);
+        _addLiquidity(key, acme.owner, -LIQUIDITY);
+    }
+
+    /// A pool that opens after the switch pays the issuer's half from its first swap.
+    function test_switchOffMetalexFee_appliesToAPoolThatOpensLater() public {
+        vm.prank(metalexAdmin);
+        hook.switchOffMetalexFee();
         _open(key, acme);
         _swap(key, trader, true, -1000 ether);
         (uint256 metalex, uint256 issuer) = _accrued(id, key.currency1);
-        uint256 claims = _claims(key.currency1);
-
-        vm.prank(metalexAdmin);
-        hook.switchOffFees();
-        assertTrue(hook.feesSwitchedOff());
-
-        _swap(key, trader, true, -1000 ether);
-        _swap(key, trader, true, 1000 ether);
-        _swap(key, trader, false, -1000 ether);
-        _swap(key, trader, false, 1000 ether);
-        assertEq(_claims(key.currency1), claims, "no new fee");
-        assertEq(_claims(key.currency0), 0, "no new fee");
-
-        vm.prank(metalexAdmin);
-        vm.expectRevert(MetalexIssuerFeeHook.FeesAlreadySwitchedOff.selector);
-        hook.switchOffFees();
-
-        assertEq(hook.payIssuer(id, key.currency1), issuer);
-        assertEq(hook.payMetalex(id, key.currency1), metalex);
-        _addLiquidity(key, acme.owner, -LIQUIDITY);
+        assertEq(metalex, 0);
+        assertGt(issuer, 0);
     }
 
     // ========================

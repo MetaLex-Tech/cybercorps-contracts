@@ -79,9 +79,10 @@ MetaLeX has not deployed it on any chain yet.
   that the trader did not fix: the output of an exact-input swap, or the
   input of an exact-output swap. The fee rounds up, and an odd base unit goes
   to the company. No function raises the fee or changes the split.
-* **One-way switch-off.** `switchOffFees()` (admins on the hook's own
-  `BorgAuth`) ends the fee for new swaps in all pools of the hook, for both
-  recipients. It cannot be undone.
+* **One-way switch-off of MetaLeX's half.** `switchOffMetalexFee()` (admins on
+  the hook's own `BorgAuth`) ends MetaLeX's half for new swaps in all pools of
+  the hook. The company's half does not change, and the trader pays only that
+  half. It cannot be undone, and no function ends the company's half.
 * **Registration.** `registerPool(key, recipient)` must run before a pool is
   initialized. The caller must be an owner on the `BorgAuth` of every scrip
   in the pool. `setIssuerRecipient(id, recipient)` is open only to the

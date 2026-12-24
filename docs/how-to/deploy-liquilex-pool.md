@@ -66,9 +66,11 @@ function once for each currency.
 ## Know who can change the fee
 
 Nobody can raise the fee or change the split. MetaLeX can call
-`switchOffFees`, which ends the whole fee, including the company's half, for
-new swaps in every pool of that hook. Nobody can switch the fee on again.
-Fees collected before that call stay payable.
+`switchOffMetalexFee`, which ends its own half for new swaps in every pool of
+that hook. The company still gets its half, computed as before, and the
+trader pays only that half. Nobody can switch the company's half off, or
+switch MetaLeX's half on again. Fees collected before that call stay payable
+to both.
 
 See also [Hooks](../reference/hooks.md),
 [CyberScrip](../reference/contracts/CyberScrip.md) and

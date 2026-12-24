@@ -104,7 +104,7 @@ Pluggable metadata extensions for each security type, deployed as independent up
 | **BaseTransferHook** | Common base for cyberSCRIP transfer restriction hooks. |
 | **WhitelistTransferHook** | Restricts cyberSCRIP transfers to whitelisted addresses. |
 | **ToggleTransferHook** | Per cyberCERT transfer toggling by the issuer, with a configurable default. |
-| **MetalexIssuerFeeHook** | Uniswap v4 hook for *LiquiLeX* AMM pools. Takes a fixed 1% of each swap and splits it equally between MetaLeX and the issuer. MetaLeX can switch the fee off permanently, and nobody can raise it. Not deployed yet. |
+| **MetalexIssuerFeeHook** | Uniswap v4 hook for *LiquiLeX* AMM pools. Takes a fixed 1% of each swap and splits it equally between MetaLeX and the issuer. MetaLeX can switch its own half off permanently, and the issuer's half continues. Nobody can raise the fee. Not deployed yet. |
 
 ### Conditions
 

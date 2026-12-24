@@ -486,11 +486,11 @@ contract UniswapV4CyberScripPoolForkTest is ScripPoolFixture {
         assertEq(deployed.metalexRecipient(), script.TREASURY_SAFE());
         assertEq(address(script.run()), address(deployed), "a second run finds the first deployment");
 
-        // Only the Safe can switch the fee off. The deployer has no role.
+        // Only the Safe can switch MetaLeX's half of the fee off. The deployer has no role.
         vm.expectRevert();
-        deployed.switchOffFees();
+        deployed.switchOffMetalexFee();
         vm.prank(script.TREASURY_SAFE());
-        deployed.switchOffFees();
+        deployed.switchOffMetalexFee();
 
         vm.chainId(324); // ZKsync Era has no Uniswap v4
         vm.expectRevert(abi.encodeWithSelector(DeployScripPoolFeeHookScript.UnsupportedChain.selector, 324));
