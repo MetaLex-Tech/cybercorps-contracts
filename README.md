@@ -65,13 +65,13 @@ The protocol is built to satisfy the requirements of corporate, LLC, partnership
 | **CyberCorp** | Onchain legal entity. Stores legal name, entity type (C-corp, LLC, LP, SPC, fund, etc.), jurisdiction, governance structure, officer/manager/GP identities, escrowed authorized signatures, default dispute resolution, and references to all subsidiary contracts. Root of the knowledge graph. Entity type and jurisdiction are configuration; the contract makes no assumption about which is in use. |
 | **CyberCorpFactory / CyberCorpSingleFactory** | Deploys new cyberCORPs and their full contract suite. |
 | **IssuanceManager** | Issuance authority. Issues and revokes securities, manages scripification and de-scripification, deploys CyberScrip contracts, enforces conversion conditions and whitelists, and gates registration approval flows. Knows what authorities are required for each action. |
-| **CyberCertPrinter** | ERC-721 minting engine. Each token is a *Ledger Entry Token* (cyberCERT) encoding holder name, unit count, class and series, restriction legends, endorsement history, authorized signatures, agreement URIs, and a fully onchain Base64 SVG certificate visualization. Uses pluggable extensions for instrument specific metadata. In the Delaware C-corp case, the metadata fields map to DGCL §§158, 202, and 219 requirements; in other jurisdictions, the same fields satisfy analogous statutory or contractual requirements. |
-| **CyberScrip** | ERC-20 fungible token generated from cyberCERTs via scripification. Includes USDC style compliance powers (force transfer, force burn, freeze, blocklist, max holder count) with **independent, irreversible disable toggles**: an issuer can permanently renounce specific admin powers, and once renounced, no party (including MetaLeX) can restore them. |
-| **CyberShares** | Share tracking and accounting layer for outstanding share counts, authorized share limits, and reservation accounting. |
+| **LedgerEntryToken** (earlier name: CyberCertPrinter) | ERC-721 minting engine. Each token is a *Ledger Entry Token* (cyberCERT) encoding holder name, unit count, class and series, restriction legends, endorsement history, authorized signatures, agreement URIs, and a fully onchain Base64 SVG certificate visualization. Uses pluggable extensions for instrument specific metadata. In the Delaware C-corp case, the metadata fields map to DGCL §§158, 202, and 219 requirements; in other jurisdictions, the same fields satisfy analogous statutory or contractual requirements. |
+| **CyberScrip** | ERC-20 fungible token generated from cyberCERTs via scripification. Includes USDC style compliance powers (force transfer, force burn, freeze) with **independent, irreversible disable toggles**: an issuer can permanently renounce specific admin powers, and once renounced, no party (including MetaLeX) can restore them. An issuer can also set a maximum holder count. There is no blocklist. |
+| **CyberShares** | ERC-20 share token for one security class, with certificate formation. Partly implemented; see [its reference page](docs/reference/contracts/CyberShares.md). |
 | **DealManager** | Deal lifecycle management with integrated escrow. Proposes deals, manages counterparty signing, escrows assets, releases on condition satisfaction, and adds endorsements to cyberCERTs on close. The atomic settlement primitive used by cyberTRADE. |
 | **RoundManager** | Multi-investor fundraising rounds. Supports first come first served and admission mode rounds, configurable ticket sizes, raise caps, timed offers, EIP-712 signed Expressions of Interest, and per-round conditions. |
 | **LeXscroWLite** | Atomic deal closing engine. Escrows ERC-20 and ERC-721 assets against condition contracts and releases when all conditions are met. |
-| **SafeCertificateConverter** | Computes SAFE to equity conversion plans using round pricing and cap table snapshots. |
+| **SafeCertificateConverter** | Intended to compute SAFE to equity conversion plans from round pricing and cap table snapshots. Currently a stub that returns an empty plan. Do not use it for live conversions. |
 | **CyberAgreementRegistry** | Onchain anchor for cybernetic legal agreements. Templates, executed agreements, party signatures, and escrow linkage. The repository through which securities know their governing documents. |
 | **LexChex / LexChexMinter** | Compliance gating. Manages KYC/AML and accreditation credentials for onchain participation. |
 | **CertificateUriBuilder / CertificateImageBuilder** | Constructs fully onchain token URI metadata (JSON + SVG) for each cyberCERT, including the rendered certificate image. |
@@ -86,7 +86,7 @@ The protocol is built to satisfy the requirements of corporate, LLC, partnership
 
 ### Certificate Extensions
 
-Pluggable metadata extensions for each security type, deployed as independent upgradeable contracts and registered to a CyberCertPrinter:
+Pluggable metadata extensions for each security type, deployed as independent upgradeable contracts and registered to a LedgerEntryToken contract:
 
 | Extension | Security Type |
 |---|---|
@@ -103,8 +103,9 @@ Pluggable metadata extensions for each security type, deployed as independent up
 |---|---|
 | **BaseTransferHook** | Common base for cyberSCRIP transfer restriction hooks. |
 | **WhitelistTransferHook** | Restricts cyberSCRIP transfers to whitelisted addresses. |
-| **ToggleTransferHook** | Per cyberCERT transfer toggling by the issuer, with a configurable default. |
 | **MetalexIssuerFeeHook** | Uniswap v4 hook for *LiquiLeX* AMM pools. Takes a fixed 1% of each swap and splits it equally between MetaLeX and the issuer. MetaLeX can switch its own half off permanently, and the issuer's half continues. Nobody can raise the fee. Not deployed yet. |
+
+Delivery of a cyberCERT needs no hook for an on/off switch. The issuer opens it on the LedgerEntryToken contract, for all tokens (`setGlobalTransferable`) or for one token (`setTokenTransferable`); either one is enough. It is off by default. A change to the holder of record has its own switch, which is also off by default.
 
 ### Conditions
 
@@ -125,7 +126,7 @@ All contracts use **BorgAuth** role based access control with multi-authority re
 
 ### Upgrade Model
 
-All contracts use UUPS upgradeable proxies (with beacon proxies for CyberCertPrinter and CyberScrip instances) and ERC-7201 namespaced storage. Upgrades use a co-approval system: MetaLeX publishes new implementations, but each cyberCORP independently opts in. No unilateral pushes, no forced migrations. An issuer can stay on its original contracts indefinitely. This keeps MetaLeX in the role of protocol developer and steward rather than a securities intermediary with admin keys over the issuer's stock ledger. See [`ownership-and-upgradeability.md`](./ownership-and-upgradeability.md) for the full model.
+All contracts use UUPS upgradeable proxies (with beacon proxies for LedgerEntryToken and CyberScrip instances) and ERC-7201 namespaced storage. Upgrades use a co-approval system: MetaLeX publishes new implementations, but each cyberCORP independently opts in. No unilateral pushes, no forced migrations. An issuer can stay on its original contracts indefinitely. This keeps MetaLeX in the role of protocol developer and steward rather than a securities intermediary with admin keys over the issuer's stock ledger. See [`ownership-and-upgradeability.md`](./ownership-and-upgradeability.md) for the full model.
 
 ---
 
@@ -148,7 +149,7 @@ The plain English version: a cyberCERT is your interest in the entity as it live
 - **Minimum presentment amount.** Configurable minimum scrip quantity for de-scripification.
 - **Two recertification paths.** Existing registered holders de-scripify directly onto their existing cyberCERTs without further approval. New holders must first receive registration approval (with stockholder name, certificate details, and officer signature pre-set by the issuer), after which presentment mints a fresh cyberCERT with the approved metadata.
 - **Scripified Share Pool.** ERC-4626 style vault accounting tracks each registered holder's scripified units, with proportional withdrawal on de-scripification.
-- **Granular admin renunciation.** Force transfer, force burn, freeze, and blocklist powers each have independent, permanent disable toggles.
+- **Granular admin renunciation.** Force transfer, force burn, and freeze powers each have independent, permanent disable toggles.
 
 ---
 
