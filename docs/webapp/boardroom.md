@@ -117,13 +117,19 @@ onchain.
 * **Publish onchain agreement**, in the **Governance** view of the
   company's Documents, opens **New governance document**. Give the
   document a title and choose a PDF of up to 2 MiB, from your device, the
-  Company Librarium or My Librarium. Then list the signers in order (you
-  sign first, and must be a current officer of record) and review. One free signature plus one transaction creates the agreement
-  in the registry with a 30-day signing window. The PDF goes to **public
-  IPFS**, and you send the remaining signers their cyberSign links
-  yourself. Creating documents is enabled only on networks where the
-  registry deployment has been code-reviewed. The archive and linking
-  work on every network.
+  Company Librarium or My Librarium. Choose the **Document type** from a
+  list of about fifty: constitutional documents (certificate of
+  incorporation, bylaws, operating agreement, certificate of designation
+  and others), stock plans, and others such as shareholders' agreements,
+  voting agreements, meeting minutes, registers and good-standing
+  certificates. **Custom document type** takes your own label for anything
+  else. Then list the signers in order (you sign first, and must be a
+  current officer of record) and review. One free signature plus one
+  transaction creates the agreement in the registry with a 30-day signing
+  window. The PDF goes to **public IPFS**, and you send the remaining
+  signers their cyberSign links yourself. Creating documents is enabled
+  only on networks where the registry deployment has been code-reviewed.
+  The archive and linking work on every network.
 * **Attach existing agreement** links an agreement that already exists
   in the registry to this company's archive. An agreement that does not
   carry this company's signed corp context needs a current officer who
