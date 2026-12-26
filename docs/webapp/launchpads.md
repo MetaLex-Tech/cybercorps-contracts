@@ -62,7 +62,9 @@ access for 24 hours, which covers the formation.
 4. **form cyberCORP.** MetaLeX submits the formation transaction and pays
    its gas, so you pay nothing. The page waits for the transaction to
    confirm before moving on, and shows *Error forming CyberCorp* if it
-   fails.
+   fails. If the transaction takes longer to confirm, MetaDAO opens the next
+   page anyway, and Umia shows a message that the transaction was sent and
+   that you must not send the form again.
 5. A **Formation Summary** page confirms the cyberCORP was minted. It shows
    the entity's details, the operator account and the network, links to
    the executed **Formation Agreement** and **Board Resolutions**, and links
@@ -70,9 +72,12 @@ access for 24 hours, which covers the formation.
    Bookmark it. **Back to MetaDAO** or **Back to UMIA** returns you to the
    launch.
 
-On MetaDAO, the summary data can trail the chain by a minute right after
-formation. When it does, the page says the summary is still syncing and
-asks you to refresh; the formation has already succeeded.
+The summary data can trail the chain by a minute right after formation.
+When it does, the page says whether the network has confirmed the
+transaction and asks you to refresh. Do not send the form again while you
+wait, because that can form a second company. If the page says that the
+transaction failed, or that it shows no new company, check for your company
+with the operator account first.
 
 ## After formation
 
