@@ -211,8 +211,13 @@ part of its securities ledger.
 
 ### Transfer scrip
 
-Scrip rows offer **Transfer** when the token's compliance rules allow
-it, a plain ERC-20 transfer to the recipient you name.
+Scrip rows offer **Transfer**, a plain ERC-20 transfer to the recipient
+you name. Before you can send, the form checks the recipient and the amount
+against the token's onchain rules: frozen wallets, the company's list of
+allowed wallets and the holder limit. If a rule refuses the transfer, the
+form says which one and **Transfer** stays off. When the scrip is at its
+holder limit, a wallet that holds none can receive scrip only if you send
+it your whole balance.
 
 ### Recall funds from an unanswered offer
 

@@ -228,6 +228,24 @@ scrip. Each change is an onchain transaction, on v4 and v5 companies
 alike. A holder who tries to scripify an unlisted LET is told that a
 company officer must add it first.
 
+## Choose who can hold scrip
+
+On the Scrip Configuration screen, **Who can hold this scrip** offers
+**Open scrip**, the default, which any wallet can hold, and **Restricted
+scrip**. After scripifying, the class panel has the same heading with two
+rules. A company owner or officer can change or remove either rule at any
+time, and each change is an onchain transaction.
+
+* **Restrict this scrip** lets only the wallets on the company's list send
+  or receive the scrip. **Allow wallets** adds to the list, and you can
+  pause, resume or remove the restriction.
+* **Holder limit** (v5 scrip) caps how many wallets can hold the scrip.
+  Every wallet with a balance counts, and so do pools, escrows and grant
+  awards. When the limit is reached, a new wallet can receive scrip only
+  from a holder who sends a whole balance, and a LET cannot be converted
+  into scrip for a new wallet. The app refuses a limit below the present
+  number of holders.
+
 ## Approve scrip conversion into a LET
 
 A holder who already holds a LET of the class converts scrip back

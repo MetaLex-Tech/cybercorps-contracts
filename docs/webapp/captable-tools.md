@@ -109,6 +109,27 @@ A **sequential rounds** variant chains several future rounds. Saved
 scenarios keep inputs only and recompute against the live cap table when
 loaded, and up to three can be compared side by side.
 
+## Convert SAFEs and notes to stock
+
+**More → SAFE conversions…** on the cap table opens the tabs **Overview**,
+**Convert to stock**, **Closings** and **Model an event**.
+**Convert to stock** previews the conversion of the SAFEs and notes you
+select, then records the closing on the cap table.
+
+For an instrument with a most-favored-nation clause, the holder decides
+whether to take the terms of a later convertible. Under **Most-favored-nation
+choices**, record the holder's answer, its date and where the record is:
+
+* the holder chose to keep the original terms;
+* the holder got the notice and gave no answer. The app accepts this only
+  after the holder has had 15 full days from the notice;
+* the amended terms are on the position; or
+* the holder chose the terms of a later instrument you select.
+
+The app does not choose for the holder and does not check whether the
+choice is valid. When the cap table has a later convertible, the closing
+stops until you record an answer.
+
 ## Exit waterfall
 
 **Exit waterfall** distributes a hypothetical sale value down the
@@ -119,6 +140,17 @@ choose. Results come per class, with each class's treatment labelled,
 and per stakeholder. A company with scrip chooses between the
 **Registered** and **Beneficial** basis, and the panel notes that
 Registered is the §219-valid default.
+
+How a SAFE is paid depends on its form. When the cap table does not record
+the form of a SAFE, **Form of the SAFEs with no recorded form** lets you
+choose the MetaLeX SAFE form, the cyberRaise SAFE form or **Not known, or
+another form**, the default. Under either named form, the cash-out amount is
+paid together with preferred stock, and the cap price leaves out SAFEs and
+notes that take cash. The MetaLeX form also applies the discount in a sale.
+With the default, SAFEs are paid after preferred stock with a rank, no
+discount applies, and every SAFE counts in the cap price. The choice does
+not apply to a SAFE with a pre-money cap or a most-favored-nation clause.
+The results name the rule used. Read the signed SAFE before you choose.
 
 Both calculators model scenarios and write nothing to the cap table.
 Both need a complete source: while the cap table reports incomplete

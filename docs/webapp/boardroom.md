@@ -114,20 +114,22 @@ holds the company's constitutive documents, stock plans, consents and
 anything executed in cyberSign. It is also where you put new documents
 onchain.
 
-* **Upload PDF**: upload a PDF of up to 75 MB, give it a title and
-  classify it from a taxonomy of about fifty document kinds in three
-  groups: *constitutional* (certificate of incorporation, bylaws,
-  operating agreement, certificate of designation and others), *stock
-  plan*, and *other* (shareholders' agreements, voting agreements,
-  meeting minutes, registers, good-standing certificates and more). A
-  free-text custom type covers anything else. Then list the signers in
-  order (you sign first, and must be a current officer of record) and
-  review. One free signature plus one transaction creates the agreement
-  in the registry with a 30-day signing window. The PDF goes to **public
-  IPFS**, and you send the remaining signers their cyberSign links
-  yourself. Creating documents is enabled only on networks where the
-  registry deployment has been code-reviewed. The archive and linking
-  work on every network.
+* **Publish onchain agreement**, in the **Governance** view of the
+  company's Documents, opens **New governance document**. Give the
+  document a title and choose a PDF of up to 2 MiB, from your device, the
+  Company Librarium or My Librarium. Choose the **Document type** from a
+  list of about fifty: constitutional documents (certificate of
+  incorporation, bylaws, operating agreement, certificate of designation
+  and others), stock plans, and others such as shareholders' agreements,
+  voting agreements, meeting minutes, registers and good-standing
+  certificates. **Custom document type** takes your own label for anything
+  else. Then list the signers in order (you sign first, and must be a
+  current officer of record) and review. One free signature plus one
+  transaction creates the agreement in the registry with a 30-day signing
+  window. The PDF goes to **public IPFS**, and you send the remaining
+  signers their cyberSign links yourself. Creating documents is enabled
+  only on networks where the registry deployment has been code-reviewed.
+  The archive and linking work on every network.
 * **Attach existing agreement** links an agreement that already exists
   in the registry to this company's archive. An agreement that does not
   carry this company's signed corp context needs a current officer who
@@ -209,20 +211,22 @@ cyberSign. It first asks what the consent approves:
   covers, and the issuance gate treats them as approved on your
   representation.
 
-Both upload the PDF to **public IPFS** behind an explicit
-acknowledgment. No transaction is involved and nothing is verified
-onchain. The archive badges these records as external.
+Both take a PDF of up to 4.3 MB: a completed cyberSign document, a file
+from your device, or one from the Company Librarium or My Librarium. The
+PDF is stored **privately** with the company's documents, off public IPFS.
+No transaction is involved and nothing is verified onchain. The archive
+badges these records as external.
 
 **Upload signed approval** serves the formation flow. Reached from the
 cap table's Securities status queue for one formation-managed draft, it
-stores the approval PDF **privately**, off public IPFS, and links it to
-that draft. A **Review formation approvals** button appears here when
-formation drafts are waiting on one.
+stores the approval PDF (up to 4.3 MB) **privately**, off public IPFS, and
+links it to that draft. A **Review formation approvals** button appears
+here when formation drafts are waiting on one.
 
-Every other consent route publishes its PDF, with names and unit counts,
-to public IPFS. If that disclosure is unacceptable for an issuance, keep
-the approval in your minute book instead of recording it in the app. The
-issuance flow lets you issue a position with no linked consent as an
+**Create issuance consent** publishes its PDF, with names and unit counts,
+to public IPFS. If that disclosure is unacceptable for an issuance, have
+the consent signed outside that route and use **Record external consent**.
+The issuance flow lets you issue a position with no linked consent as an
 explicit choice.
 
 ## Agreement templates

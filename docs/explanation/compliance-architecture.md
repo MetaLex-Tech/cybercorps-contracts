@@ -109,8 +109,11 @@ acquirer with no attestation as a US investor. The LET contracts'
 holder-count views can feed monitoring of the Exchange Act 12(g) threshold
 and its non-US analogues. The cyberCORPs app lists LET and scrip holders in
 the [Tokenization Hub](../webapp/tokenization-hub.md) and shows a
-stakeholder count on the capTable page, but it does not track 12(g)
-thresholds.
+stakeholder count on the capTable page. On networks that have the holder
+limit tracker, that page also has a **Section 12(g) holder-of-record
+tracker** panel. For each LET contract with the tracker attached, it shows
+the holders and the non-accredited holders beside the caps the company
+configured.
 
 ## See also
 
