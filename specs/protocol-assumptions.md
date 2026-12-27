@@ -264,7 +264,7 @@ Both parties' signatures cover every value that changes the award, including the
 
 **Units are conserved · Invariant · Protocol · Proposed**
 
-Vested, unvested, withdrawn, exercised, repurchased and recovered units always equal the funded amount, including after termination, milestone removal and amendment.
+At each moment, each funded unit is in exactly one group: unvested, vested and still in the award, exercised but not withdrawn (options only), withdrawn, repurchased, or recovered. The groups always add up to the funded amount, including after termination, milestone removal and amendment. The vested total of VEST-001 is cumulative, so it is not one of these groups: it doesn't fall when units are exercised or withdrawn.
 
 ### VEST-004
 

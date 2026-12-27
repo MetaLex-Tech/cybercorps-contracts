@@ -259,7 +259,7 @@ Also relevant: the M-01 governing power regression ([`d206cc0`](https://github.c
 | Amounts | The 100,000-unit case in issue 20: 25,000 at month 12, then `floor(75,000 × k / 36)`, and exactly 100,000 at month 48. One second before, at and after every date. |
 | Dates | Starts on the 29th, 30th and 31st; leap years; quarterly, annual and custom lists; one entry; 240 entries |
 | Refusals | Empty or oversized list; equal or unordered dates; totals that repeat, fall or don't reach the award; a rate change |
-| Conservation | Vested, unvested, withdrawn, repurchased, exercised and recovered units always add up to the funded amount. Invariant tests with random actions. |
+| Conservation | Each funded unit is in exactly one group: unvested, vested and still in the award, exercised but not withdrawn (options only), withdrawn, repurchased, or recovered. The groups always add up to the funded amount. The cumulative vested total of §3.1 is not a group. Example: 100,000 funded, 25,000 vested in total and 10,000 withdrawn gives 75,000 + 15,000 + 10,000. Invariant tests with random actions. |
 | Termination | Before the first date, between dates, on a date and after the last; early effective time with and without the grantee's signature |
 | Signed terms | Change each value in [§5](#5-signed-terms) on its own, and the award must be refused. Replay, expiry, another chain and another controller. A grantee who signed directly in the registry. |
 | Milestones | Wrong caller, wrong amount, removed and reused positions, milestone-only award, confirmation inside and after the window |
