@@ -100,3 +100,8 @@ The hook extends `BaseHook` from OpenZeppelin's `uniswap-hooks` and uses the
 Uniswap v4 reads a hook's permissions from the low 14 bits of its address.
 [`script/deploy-scrip-pool-fee-hook.s.sol`](https://github.com/MetaLex-Tech/cybercorps-contracts/blob/develop/script/deploy-scrip-pool-fee-hook.s.sol)
 finds a CREATE2 salt that gives a matching address.
+[`script/browser/deploy-scrip-pool-fee-hook.html`](https://github.com/MetaLex-Tech/cybercorps-contracts/blob/develop/script/browser/deploy-scrip-pool-fee-hook.html)
+does the same from a browser wallet, with a fixed version of the contracts. At
+that version, the script gives the addresses of the page only with
+`FOUNDRY_AUTO_DETECT_REMAPPINGS=false`, because the compiler metadata otherwise
+contains the folder of the checkout.
