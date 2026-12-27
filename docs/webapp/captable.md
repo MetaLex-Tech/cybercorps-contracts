@@ -147,12 +147,14 @@ muted menus beside the **Securities status** link:
 | **+ Add position** | The position form in one click. Its arrow (▾) opens a menu with **Stakeholder** and **Position**. |
 | **Import** | **Import file (.csv / .xlsx / OCF)**, **Blank template (.csv)**, **Blank template (.xlsx)** |
 | **Compliance** | **409A / FMV**, **Rule 701**, **Option exercises (Form 3921)**, **83(b) elections**, **§219 stockholder list** (see [Cap table records, modeling and compliance](captable-tools.md)) |
-| **Export** | **CSV (.csv)**, **Excel (.xlsx)**, **OCF package (.zip)** |
+| **Export** | **Cap table backup (.csv)**, **Excel (.xlsx)**, **OCF package (.zip)** |
 | **More** | **Link wallets**, **Invitations**, **Token config**, **Reset ledger** |
 
 **Export** is disabled until the table has loaded. The two blank-template
-items and the three Export items download a file. Every other item opens
-its panel below the header, and the panel has its own close control.
+items and these three Export items download a file. When the table has
+LETs, **OCF package (.zip)** first opens a panel that compares them with
+the chain. Every other item opens its panel below the header, and the panel
+has its own close control.
 
 ## Stakeholders
 
@@ -511,10 +513,21 @@ to proceed without a linked Board consent where permitted by the workflow.
 
 ## Exports
 
-The **Export** menu (**CSV (.csv)**, **Excel (.xlsx)** and **OCF package
-(.zip)**) exports the full table, history included. Each export records when it was generated, its
-record date if any, and the indexer block its onchain rows were read at
-and whether that block was final.
+The **Export** menu has **Cap table backup (.csv)**, **Excel (.xlsx)** and
+**OCF package (.zip)**. The `.csv` and `.xlsx` files keep closed positions
+and drafts. Each export records when it was generated, its record date if
+any, and the indexer block its onchain rows were read at and whether that
+block was final.
+
+The standard files of the OCF package have only issued positions that are
+still open. `MetaLeXReview.json`, in the same package, lists promised
+positions, positions with no recorded holder, and closed ones such as
+exercised, converted or terminated positions. Other cap table tools do not
+read that file, so they do not show those positions. The package leaves out
+drafts, scrip and closed positions of a type that OCF does not have. An
+open option goes out with its full grant, and the menu says how many units
+to subtract for exercises and for unvested units that ended with the
+service.
 
 The `.csv` and `.xlsx` always export and note gaps beside the affected
 rows. The OCF bundle and the record-date stockholder list are registered
