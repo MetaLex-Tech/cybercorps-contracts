@@ -9,6 +9,7 @@ This is a navigation snapshot, not an audited portfolio or release status report
 - [Protocol improvement plan](../plans/protocol-improvement-plan.md).
 - [Issuer award templates](../plans/issuer-award-templates-plan.md).
 - [Control-agreement encumbrance specification](../plans/control-agreement-encumbrance-spec.md).
+- [Vesting schedules and milestones specification](../plans/vesting-schedules-and-milestones-spec.md).
 - [Additional specifications](../../specs/) and [tests](../../test/).
 
 The three plan headers contain July 2026 status assertions. They were read for
@@ -19,6 +20,7 @@ have one. Do not assume another checkout's files are present here.
 
 ## Shared tasks
 
+- [Vesting schedules and milestones](tasks/vesting-schedules-and-milestones.md): specification for MetaVesT awards, 2026-12-24; design review and owner approval pending, no contract code.
 - [Control agreement encumbrances](tasks/control-agreement-encumbrance.md): specification revised for v5 and legally reviewed (revision 3), 2026-12-23; contract implementation awaits owner approval.
 - [SAFE LET image upgrade scripts](tasks/safe-let-image-upgrade.md): November 11;
   four-chain renderer deployment and Safe batch preparation, locally validated,
