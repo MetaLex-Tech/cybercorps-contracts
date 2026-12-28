@@ -54,6 +54,7 @@ contract CorporateGovernanceReviewRegressionsTest is Test {
     address nomineeB = makeAddr("nomineeB");
     bytes32 constant EVIDENCE = keccak256("review regressions");
     uint64 cutoff;
+    bool boardSetsRules;
 
     function setUp() public {
         vm.warp(10000);
@@ -147,6 +148,9 @@ contract CorporateGovernanceReviewRegressionsTest is Test {
         gm.setInitialPolicy(Actions.Kind.ClassCap, _holderPolicy(true));
         gm.setInitialPolicy(Actions.Kind.UpdateClass, _boardOnlyPolicy());
         gm.setInitialPolicy(Actions.Kind.Split, _boardOnlyPolicy());
+        gm.setInitialPolicy(Actions.Kind.CreatePrinter, _boardOnlyPolicy());
+        // The contract may accept or refuse a rule that lets the board change rules alone.
+        if (boardSetsRules) try gm.setInitialPolicy(Actions.Kind.Policy, _boardOnlyPolicy()) {} catch {}
         cm.backfill(address(first), 100);
         cm.backfill(address(second), 100);
         uint64 end = uint64(block.timestamp + 1 days);
@@ -488,6 +492,144 @@ contract CorporateGovernanceReviewRegressionsTest is Test {
         (,, uint256 outstanding,) = cm.classCaps(1);
         assertEq(outstanding, 100);
     }
+
+    function _propose(Actions.Kind kind, bytes memory data, uint64 recordDate) private returns (uint256) {
+        return gm.propose(
+            kind, data, EVIDENCE, recordDate, uint64(block.timestamp + 100), uint64(block.timestamp + 500)
+        );
+    }
+
+    /// @notice Only people who hold shares near the time of an election can choose the board.
+    function test_formerHolderCannotElectBoardWithOldRecordDate() public {
+        uint256 lot = _mint(first, alice, 100);
+        _installAndActivate(100);
+        first.setGlobalLegalTransferable(true);
+        im.assignCert(address(first), alice, lot, bob, _details(100), "Bob");
+        vm.warp(block.timestamp + 365 days);
+
+        // Alice sold every share a year ago. Any step may refuse this election.
+        bytes memory data = abi.encode(nomineeA);
+        vm.prank(alice);
+        try gm.propose(
+            Actions.Kind.ReplaceBody,
+            data,
+            EVIDENCE,
+            cutoff,
+            uint64(block.timestamp + 100),
+            uint64(block.timestamp + 500)
+        ) returns (uint256 id) {
+            vm.prank(alice);
+            try gm.consent(id, new uint256[](1), _yes()) {} catch {}
+            vm.warp(block.timestamp + 101);
+            try gm.execute(id, data) {} catch {}
+        } catch {}
+        (address nominee,,) = corp.pendingGoverningBody();
+        assertEq(nominee, address(0), "a former holder elected a board");
+
+        // Bob holds every share now, so Bob can elect a board.
+        data = abi.encode(nomineeB);
+        uint64 recent = uint64(block.timestamp - 1);
+        vm.prank(bob);
+        uint256 current = _propose(Actions.Kind.ReplaceBody, data, recent);
+        _vote(current, bob);
+        vm.warp(block.timestamp + 101);
+        gm.execute(current, data);
+        (nominee,,) = corp.pendingGoverningBody();
+        assertEq(nominee, nomineeB);
+    }
+
+    /// @notice The company's latest cap decision stays in force.
+    function test_olderCapApprovalCannotReplaceNewerCap() public {
+        _mint(first, alice, 100);
+        _installAndActivate(1000);
+        bytes memory olderCap = abi.encode(Actions.Limit(1, Cap.Status.Capped, 2000));
+        bytes memory newerCap = abi.encode(Actions.Limit(1, Cap.Status.Capped, 500));
+        vm.prank(alice);
+        uint256 older = _propose(Actions.Kind.ClassCap, olderCap, cutoff);
+        _vote(older, alice);
+        vm.prank(body);
+        gm.approveAsBody(older);
+        vm.warp(block.timestamp + 10);
+        vm.prank(alice);
+        uint256 newer = _propose(Actions.Kind.ClassCap, newerCap, cutoff);
+        _vote(newer, alice);
+        vm.prank(body);
+        gm.approveAsBody(newer);
+
+        vm.warp(block.timestamp + 101);
+        gm.execute(newer, newerCap);
+        (, uint256 authorized,,) = cm.classCaps(1);
+        assertEq(authorized, 500);
+
+        vm.prank(makeAddr("anyone"));
+        try gm.execute(older, olderCap) {} catch {}
+        (, authorized,,) = cm.classCaps(1);
+        assertEq(authorized, 500, "an older approval replaced the newer cap");
+    }
+
+    /// @notice The board cannot stop an election to replace it, or make that election harder to win.
+    function test_boardCannotCancelElectionByChangingElectionRule() public {
+        _mint(first, alice, 60);
+        _mint(first, bob, 40);
+        boardSetsRules = true;
+        _installAndActivate(100);
+        bytes memory data = abi.encode(nomineeA);
+        vm.prank(alice);
+        uint256 election = _propose(Actions.Kind.ReplaceBody, data, cutoff);
+        _vote(election, alice);
+
+        // The board tries to require consent from every share.
+        Actions.PolicyChange[] memory changes = new Actions.PolicyChange[](1);
+        changes[0] = Actions.PolicyChange(Actions.Kind.ReplaceBody, 0, _holderPolicy(false));
+        changes[0].policy.requirements[0].denominator = 1;
+        changes[0].policy.requirements[0].strict = false;
+        vm.prank(body);
+        try gm.proposeAndExecute(
+            Actions.Kind.Policy, abi.encode(changes), EVIDENCE, uint64(block.timestamp + 500)
+        ) {} catch {}
+        assertEq(
+            gm.policyFor(Actions.Kind.ReplaceBody).requirements[0].denominator, 2, "the board changed the election rule"
+        );
+
+        // Alice's majority still decides the election.
+        vm.warp(block.timestamp + 101);
+        gm.execute(election, data);
+        (address nominee,,) = corp.pendingGoverningBody();
+        assertEq(nominee, nomineeA);
+    }
+
+    /// @notice Certificate types that hold no shares do not stop a company from adding another one.
+    function test_companyCanAddPrinterAfter32() public {
+        _mint(first, alice, 100);
+        _installAndActivate(100);
+        CyberCertData memory cert;
+        cert.name = "Common";
+        cert.symbol = "COM";
+        cert.defaultLegend = new string[](0);
+        bytes memory data = abi.encode(cert, uint128(1), uint128(0), address(0));
+        vm.startPrank(body);
+        for (uint256 i = im.printersLength(); i < 32; ++i) {
+            gm.proposeAndExecute(Actions.Kind.CreatePrinter, data, EVIDENCE, uint64(block.timestamp + 500));
+        }
+        assertEq(im.printersLength(), 32);
+        gm.proposeAndExecute(Actions.Kind.CreatePrinter, data, EVIDENCE, uint64(block.timestamp + 500));
+        vm.stopPrank();
+        assertEq(im.printersLength(), 33);
+    }
+
+    function _yes() private pure returns (bool[] memory choices) {
+        choices = new bool[](1);
+        choices[0] = true;
+    }
+}
+
+/// @dev Leaves a met round as RoundManager 5.2 left it before governance: no opening-reconciliation marker.
+contract RoundMetBeforeUpgrade {
+    function clearMarker(bytes32 roundId) external {
+        RoundManagerStorage.RoundManagerData storage ds = RoundManagerStorage.roundManagerStorage();
+        delete ds.unseeded[roundId];
+        delete ds.unseededRounds;
+    }
 }
 
 /// @notice Regression tests for PR #234 review findings #3, #4, #7, #9, #10 (round/deal/formation fixture).
@@ -503,6 +645,12 @@ contract GovernedRoundReviewRegressionsTest is MinimumRaiseFixture {
     }
 
     function _adopt(uint256 authorized) private {
+        bytes32 hash = _proposeAdoption(authorized);
+        vm.prank(board);
+        CyberCorp(corp).acceptGoverningBody(hash);
+    }
+
+    function _proposeAdoption(uint256 authorized) private returns (bytes32 hash) {
         CyberCorp issuer = CyberCorp(corp);
         IssuanceManager im = IssuanceManager(issuer.issuanceManager());
         address[2] memory refs = [address(new Cap()), address(new Gov())];
@@ -534,11 +682,9 @@ contract GovernedRoundReviewRegressionsTest is MinimumRaiseFixture {
         boardPolicy.body = true;
         gm.setInitialPolicy(Actions.Kind.Split, boardPolicy);
         uint64 end = uint64(block.timestamp + 1 days);
-        bytes32 hash = issuer.activationHash(board, EVIDENCE, end);
+        hash = issuer.activationHash(board, EVIDENCE, end);
         issuer.proposeGovernance(board, EVIDENCE, end, hash);
         vm.stopPrank();
-        vm.prank(board);
-        issuer.acceptGoverningBody(hash);
     }
 
     function _signV2(Round memory draft, address[] memory printers, uint256 minimum, uint256 deadline)
@@ -955,5 +1101,45 @@ contract GovernedRoundReviewRegressionsTest is MinimumRaiseFixture {
         assertEq(minRaise, MIN_RAISE);
         assertEq(deadline, minDeadline);
         assertFalse(met);
+    }
+
+    /// @notice An investor in a round that met its minimum before the upgrade still receives shares.
+    function test_roundMetBeforeUpgradeKeepsItsCapacity() public {
+        bytes32 roundId = _createMinimumRound(MAX_TICKET);
+        bytes32 a = _submitEOI(roundId, 0);
+        _commit(_one(a), _oneAmount(MAX_TICKET));
+        _markMet(roundId, _one(a));
+        bytes memory code = roundManager.code;
+        vm.etch(roundManager, type(RoundMetBeforeUpgrade).runtimeCode);
+        RoundMetBeforeUpgrade(roundManager).clearMarker(roundId);
+        vm.etch(roundManager, code);
+
+        // The cap has room for this commitment only.
+        CyberCorp issuer = CyberCorp(corp);
+        bytes32 hash = _proposeAdoption(10000 ether);
+        vm.prank(board);
+        try issuer.acceptGoverningBody(hash) {}
+        catch {
+            // Activation may require the officer to list the round first.
+            uint64 end = uint64(block.timestamp + 1 days);
+            vm.startPrank(corpOwner);
+            cm.seedCommitments(roundId, _one(a));
+            hash = issuer.activationHash(board, EVIDENCE, end);
+            issuer.proposeGovernance(board, EVIDENCE, end, hash);
+            vm.stopPrank();
+            vm.prank(board);
+            issuer.acceptGoverningBody(hash);
+        }
+        assertTrue(cm.active());
+
+        IssuanceManager im = IssuanceManager(issuer.issuanceManager());
+        address printer = im.printers(0);
+        CertificateDetails memory d;
+        d.unitsRepresented = 10000 ether;
+        vm.prank(corpOwner);
+        try im.createCert(printer, recoveryBoard, d) {} catch {}
+
+        try RoundManager(roundManager).settle(_one(a)) {} catch {}
+        _assertAllocated(a);
     }
 }
