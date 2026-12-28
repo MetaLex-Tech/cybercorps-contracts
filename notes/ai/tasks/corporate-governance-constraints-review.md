@@ -1,9 +1,9 @@
 # Corporate governance constraints · design review
 
-**Implementation started · December 19, 2026.** Codex working locally at Michael's request on
-`develop` from `a0e5f8985c7db39ca855b776830be55d1cdb976d`, uncommitted. That revision
-includes the feedback revision below. The [canonical plan](../../plans/corporate-governance-constraints-plan.md)
-§§3–7 governs implementation. Keep the optional veto and meeting certification deferred per §11.
+**Implementation started · December 19, 2026.** Work began on `develop` at
+`a0e5f8985c7db39ca855b776830be55d1cdb976d`, which includes the feedback revision below.
+The [canonical plan](../../plans/corporate-governance-constraints-plan.md) §§3–7 governs
+implementation. Keep the optional veto and meeting certification deferred per §11.
 
 - First acceptance gate (I1–I5, I10, CAP-001). Backfill two printers sharing a series in
   interrupted batches with live changes. Mint to the smaller limit, refuse one more raw unit,
@@ -17,12 +17,65 @@ includes the feedback revision below. The [canonical plan](../../plans/corporate
   Hexens MTLX1-1 and MTLX1-32 are Medium, MTLX1-12 Low, all Fixed. The pinned historical
   reference comparison below remains the extent of onchain evidence. No live adoption inferred.
 
+### PR #234 colleague review fixes · December 28, 2026
+
+Addressed `lex-node`'s deployment hold and all five `Detoo` findings (from `15709069`) on
+`corp-gov-constraints` atop `157090693d8c4e1a05d56100fb64f84f5325c64c`.
+
+- **Critical (`lex-node` activation mismatch — solc 0.8.28 via-IR transient `delete` bug):**
+  Confirmed in compiled Yul IR that `delete settlingUnits;` in `CapitalizationManager._lot` emitted
+  `sstore(1, 0)` (wiping persistent slot 1: `upgradeFactory` and `active`). Replaced `delete` with
+  explicit zero assignments (`settlingPrinter = address(0); settlingUnits = 0;` and defensively
+  `initializingFactory = address(0);` in `CyberCorp.sol`), verified EVM assembly now emits
+  `tstore(0, ...)` and `tstore(1, 0)`, and added post-settle and post-split `active()`,
+  `upgradeFactory()`, `governanceActive()`, and `CapExceeded` assertions in
+  `test_finding3_committedRoundSettlesDuringSplitPreparing`.
+- **`Detoo` #1 (High — old record date board hijack):** Added `MAX_RECORD_AGE = 60 days` on all
+  proposals in `GovernanceManager._propose`, bounded `ReplaceBody` to `MAX_ELECTION_RECORD_AGE =
+  5 minutes` from the latest closed timestamp (`block.timestamp - 1`, or `lockedAt - 1` under a
+  pre-write split lock), and required `ReplaceBody` proposers to hold weight at both `recordDate`
+  and the latest closed timestamp.
+- **`Detoo` #2 (Medium — older cap approval replacing newer cap):** Added per-`(kind, scope)`
+  `scopeEpoch` in `PolicyBook` and `Proposal.scope` in `GovernanceManager`; executing `ClassCap` or
+  `SeriesCap` invalidates competing approvals for that exact limit (and `Split` includes
+  `ClassCap`'s `scopeEpoch`) without bumping `governanceEpoch` or cancelling unrelated proposals.
+- **`Detoo` #3 (Medium — board cancelling election by amending `ReplaceBody` policy):** Detected
+  `ReplaceBody` entries in `CorporateActions.scopes` for `Kind.Policy` and unioned the current
+  `ReplaceBody` holder requirements in `GovernanceManager._propose` (preserving board-only `Policy`
+  for operational rules while preventing any unilateral board amendment or `proposeAndExecute` on
+  `ReplaceBody`).
+- **`Detoo` #4 (Medium — 32-printer lifetime cap):** Switched `Voting.Book.printers` to lazy
+  registration in `Voting.checkpoint` on first non-zero eligible balance (so empty/unused printers
+  consume no voting slots) and raised `MAX_VOTING_PRINTERS` from 32 to 64.
+- **`Detoo` #5 (Low — pre-upgrade met minimum rounds):** Added `reconciled` to
+  `RoundManagerStorage.RoundManagerData`; `RoundManager.bindGovernance` requires `reconciled` on v5
+  upgrades (`formationHash() == 0`), set by `cm.seedCommitments(roundId, ids)` or
+  `cm.seedCommitments(bytes32(0), [])` (which also commits into `setupHash`/`activationHash`).
+  Because deployed v5.1/v5.2 `RoundManager` has no onchain list of round IDs, completeness across
+  multiple pre-upgrade met rounds remains an offchain `RoundMinimumMet` event-scan requirement
+  during v5 adoption.
+- **Bytecode trim & housekeeping:** Moved `Voting.collect`, `PolicyBook.read`, and unified
+  invalidation into linked libraries (reducing `GovernanceManager` from 26,076 B to 22,524 B) and
+  restored the four `script/res/gnosis-batch-safe-let-image-*.unverified.json` files deleted in
+  `69c54d5`.
+- **Local verification for this change set atop `15709069`:**
+  - Full offline unit suite (`forge test --offline --no-match-contract '(ForkTest|AdhocTest)'`):
+    **1,766 passed across 100 suites, 0 failed, 0 skipped** (including all 5 of `Detoo`'s tests in
+    `test/CorporateGovernanceReviewRegressions.t.sol` unchanged, plus `lex-node`'s activation
+    assertions and all 25 UX tests in `test/GovernanceUxChanges.t.sol`).
+  - Size build (`forge build --offline --sizes --skip test script`): all contracts within EIP-170
+    (`CapitalizationManager` 24,220 B / 356 B margin; `GovernanceManager` 22,524 B / 2,052 B;
+    `CyberCorp` 20,181 B / 4,395 B; `RoundManager` 23,901 B / 675 B; `LedgerEntryToken` 24,118 B /
+    458 B).
+  - Storage & ABI check (`python script/check-governance-layout.py`): all 7 proxy layouts, 5 storage
+    struct prefixes and 349 existing function selectors preserved.
+  - Note: PR #234 still has a merge conflict with `develop` on `notes/ai/CURRENT-STATE.md`, and fork
+    tests, external review, merge and deployment remain separate gates.
+
 ### UX report contract changes · started December 23, 2026
 
-Michael asked Claude Code to implement the nine contract changes in the
-[Corporate governance UX report](https://claude.ai/artifact/AYUUEejnfpb15DpAvKU84Q) on
-`corp-gov-constraints`, on top of the uncommitted PR #234 review fixes below. Local and uncommitted.
-The report's product and counsel questions remain open. Implementing a change does not decide them.
+The nine changes below build on the PR #234 review fixes on `corp-gov-constraints`.
+The related product and counsel questions remain open.
 
 Invariants and acceptance cases, set before implementation:
 
@@ -131,9 +184,9 @@ instruction not to commit or push).
 
 ### Local implementation checkpoint · December 21, 2026
 
-Michael confirmed D8. Scrip supplies neither votes nor eligible units. Its backing counts once
-against authorization. For his D6 question, the working rule floors independently per lot at 18
-decimals. Report dropped fractions onchain. Refuse unrepresentable rates, unbacked redemption
+The owner confirmed D8. Scrip supplies neither votes nor eligible units. Its backing counts
+once against authorization. Under the D6 working rule, round each lot down independently
+at 18 decimal places. Report dropped fractions onchain. Refuse unrepresentable rates, unbacked redemption
 or a positive scrip supply with no redeemable underlying. Pro still needs to confirm issuer eligibility.
 
 - The [capitalization manager](../../../src/CapitalizationManager.sol) tracks raw, pooled, reserved,
@@ -178,8 +231,8 @@ or a positive scrip supply with no redeemable underlying. Pro still needs to con
 
 #### Local verification on the dirty tree
 
-Base and HEAD are `a0e5f8985c7db39ca855b776830be55d1cdb976d` on `develop`. Codex owns the
-uncommitted implementation. The tested changes comprise the two new managers, all 11 files in
+The verification covered uncommitted changes based on `develop` at
+`a0e5f8985c7db39ca855b776830be55d1cdb976d`. It covered the two new managers, all 11 files in
 `src/governance/`, `ICorporateGovernance.sol`, `LedgerEntryTokenMetadata.sol`, `CyberCorp`,
 `CyberCorpFactory`, `PumpCorpFactory`, `DealManager`, `RoundManager`, `IssuanceManager`,
 `LedgerEntryToken`, `FactoryDeploymentLib`, the five corresponding storage libraries including
@@ -231,8 +284,8 @@ deployment, external review or acceptance of proposed assumptions.
 - §10.1 maps the original 25 assumptions and the new proposal across Protocol, Product and Pro.
   Reviewers should keep proposed decisions, implementation evidence and adoption separate.
 
-**Assumptions review · December 18, 2026.** Codex added the [shared register](../../../specs/protocol-assumptions.md)
-on `codex/protocol-assumptions-register` from `9dab953fea0b1447cf531e2e62b38bbccd48c710`.
+**Assumptions review · December 18, 2026.** The [shared register](../../../specs/protocol-assumptions.md)
+was added on `codex/protocol-assumptions-register` from `9dab953fea0b1447cf531e2e62b38bbccd48c710`.
 The entries and owner assignments are proposed. D9 and §11 still govern the plan.
 The [register sources](../../../specs/protocol-assumptions.md#review-sources) link prior responses,
 including the acknowledged legal-form limitation. No finding specific to the register was found
@@ -251,8 +304,8 @@ an opt-in upgrade for existing v5 cyberCORPs. This supersedes the earlier new-co
 Retain configurable voting ratios by class and series. Direct upgrades from older or mixed-major
 stacks remain outside this release. The detailed design below is a recommendation for review.
 
-**Scope · December 14, 2026.** Codex review of the [proposal](../../plans/corporate-governance-constraints-plan.md)
-introduced by `533b041` against the owner's brief, [P1 and P2](../../plans/protocol-improvement-plan.md),
+**Scope · December 14, 2026.** The review compared the [proposal](../../plans/corporate-governance-constraints-plan.md)
+introduced by `533b041` with the owner's brief, [P1 and P2](../../plans/protocol-improvement-plan.md),
 the [attestation guideline](../../../specs/analysis/attestation%20binding%20rule.md) and live upgrade constraints.
 Local review record only, uncommitted. Plan status and implementation ownership unchanged. No PR,
 contract change, governance decision or release approval.

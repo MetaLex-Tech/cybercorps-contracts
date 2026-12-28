@@ -396,7 +396,8 @@ contract CyberCorp is Initializable, BorgAuthACL, UUPSUpgradeable, ICyberCorp
         external returns (bytes32,uint64)
     {
         if (msg.sender != initializingFactory || governanceManager() != address(0)) revert CompanyGovernance.Unauthorized();
-        delete initializingFactory;
+        // Explicit zero assignment avoids solc 0.8.28 via-IR `delete` transient-storage bug (fixed in 0.8.34).
+        initializingFactory = address(0);
         return GovernedFormation.configure(salt,config,companyOfficers[0].eoa,acceptance);
     }
 

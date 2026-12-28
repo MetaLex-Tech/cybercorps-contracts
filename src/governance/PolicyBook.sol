@@ -12,6 +12,7 @@ library PolicyBook {
         mapping(uint256 => uint256) classEpoch;
         uint256 authorityEpoch;
         uint256 bodyEpoch;
+        mapping(Actions.Kind => mapping(uint128 => uint256)) scopeEpoch;
     }
 
     error InvalidConfiguration();
@@ -55,9 +56,16 @@ library PolicyBook {
         }
     }
 
+    /// @notice Read the policy configured for `(kind, scope)`, falling back to scope 0.
+    function read(Book storage b, Actions.Kind kind, uint128 scope) external view returns (Actions.Policy memory) {
+        if (b.rules[kind][scope].length == 0) scope = 0;
+        if (b.rules[kind][scope].length == 0) revert InvalidConfiguration();
+        return abi.decode(b.rules[kind][scope], (Actions.Policy));
+    }
+
     /// @notice Version of the board, rule and classes that an approval for this action relies on.
     /// @dev Every term only increases, so the sum changes if and only if one of them changes.
-    function version(Book storage b, Actions.Kind kind, uint256 classA, uint256 classB)
+    function version(Book storage b, Actions.Kind kind, uint128 scope, uint256 classA, uint256 classB)
         external
         view
         returns (uint256 epoch)
@@ -65,12 +73,27 @@ library PolicyBook {
         // Only a new board or a new election rule may cancel an election.
         if (kind == Actions.Kind.ReplaceBody) return b.bodyEpoch;
         epoch = b.authorityEpoch + b.kindEpoch[kind] + b.classEpoch[classA] + b.classEpoch[classB];
-        // A split can carry a cap change under the cap rule.
-        if (kind == Actions.Kind.Split) epoch += b.kindEpoch[Actions.Kind.ClassCap];
+        if (kind == Actions.Kind.ClassCap || kind == Actions.Kind.SeriesCap) {
+            epoch += b.scopeEpoch[kind][scope];
+        } else if (kind == Actions.Kind.Split) {
+            // A split can carry a cap change under the cap rule.
+            epoch += b.kindEpoch[Actions.Kind.ClassCap] + b.scopeEpoch[Actions.Kind.ClassCap][scope];
+        }
     }
 
     /// @notice Cancel what relied on the state that an executed action changed.
-    function invalidate(Book storage b, Actions.Kind kind, uint256 classA, uint256 classB) external {
+    function invalidate(Book storage b, Actions.Kind kind, uint128 scope, uint256 classA, uint256 classB)
+        external
+        returns (bool bumpGlobal)
+    {
+        if (kind == Actions.Kind.ClassCap || kind == Actions.Kind.SeriesCap) {
+            ++b.scopeEpoch[kind][scope];
+            return false;
+        }
+        if (
+            kind == Actions.Kind.CreatePrinter || kind == Actions.Kind.ReplaceBody
+                || kind == Actions.Kind.PreapproveCertificates
+        ) return false;
         if (kind == Actions.Kind.Upgrade) {
             // New code can change the meaning of any approval. Elections still survive.
             ++b.authorityEpoch;
@@ -81,5 +104,6 @@ library PolicyBook {
             ++b.classEpoch[classA];
             if (classB != 0) ++b.classEpoch[classB];
         }
+        return true;
     }
 }

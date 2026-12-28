@@ -39,12 +39,15 @@ library Voting {
         uint256 value;
     }
 
+    uint256 internal constant MAX_VOTING_PRINTERS = 64;
+
     struct Book {
         address[] printers;
         mapping(address => Point[]) membership;
         mapping(address => mapping(address => Point[])) balances;
         mapping(bytes32 => Point[]) rates;
         uint256 defaultCount;
+        mapping(address => bool) tracked;
     }
 
     struct Line {
@@ -95,9 +98,15 @@ library Voting {
     }
 
     // address(0) indexes the eligible supply. Excluded owners are mapped to zero before this call.
+    // Printers join the active voting list lazily on their first non-zero eligible balance so empty
+    // or unused certificate types do not consume voting-printer slots.
     function checkpoint(Book storage b, address printer, address from, uint256 oldUnits, address to, uint256 units)
         external
     {
+        if (to != address(0) && units != 0 && !b.tracked[printer]) {
+            b.tracked[printer] = true;
+            b.printers.push(printer);
+        }
         if (from != address(0)) _change(b.balances[printer][from], oldUnits, 0);
         if (to != address(0)) _change(b.balances[printer][to], 0, units);
         _change(b.balances[printer][address(0)], from == address(0) ? 0 : oldUnits, to == address(0) ? 0 : units);
@@ -105,7 +114,6 @@ library Voting {
 
     function membership(Book storage b, address printer, uint256 classId, uint256 seriesId) external {
         if (classId == 0 || classId > type(uint128).max || seriesId > type(uint128).max) revert InvalidScope();
-        if (b.membership[printer].length == 0) b.printers.push(printer);
         _push(b.membership[printer], classId << 128 | seriesId);
     }
 
@@ -184,18 +192,47 @@ library Voting {
         return a;
     }
 
+    /// @dev Snapshot and deduplicate a list of requirements into a proposal's tally list.
+    function collect(
+        Book storage b,
+        Tally[] storage list,
+        Requirement[] memory reqs,
+        CapitalizationManager cm,
+        bytes32 matter,
+        uint64 recordDate,
+        uint64 checkLatest,
+        address proposer
+    ) external returns (Requirement[] memory extra, bool holder) {
+        uint256 added;
+        extra = new Requirement[](reqs.length);
+        for (uint256 i; i < reqs.length; ++i) {
+            Tally storage t = list.push();
+            _snapshot(b, t, reqs[i], cm, matter, recordDate);
+            if (
+                _weightOf(b, t, proposer, recordDate) != 0
+                    && (checkLatest == 0 || _weightOf(b, t, proposer, checkLatest) != 0)
+            ) holder = true;
+            bool duplicate;
+            for (uint256 j; j + 1 < list.length; ++j) {
+                if (t.ruleHash == list[j].ruleHash) duplicate = true;
+            }
+            if (duplicate) list.pop();
+            else extra[added++] = reqs[i];
+        }
+    }
+
     /// @dev Build one exact common denominator across printers. No per-lot or per-holder rounding.
-    function snapshot(
+    function _snapshot(
         Book storage b,
         Tally storage t,
         Requirement memory r,
         CapitalizationManager cm,
         bytes32 matter,
         uint64 time
-    ) external {
+    ) private {
         validate(r);
         uint256 count = b.printers.length;
-        if (count > 32) revert TooManyPrinters();
+        if (count > MAX_VOTING_PRINTERS) revert TooManyPrinters();
         uint256[] memory nums = new uint256[](count);
         uint256[] memory dens = new uint256[](count);
         uint256 scale = 1;
@@ -226,11 +263,11 @@ library Voting {
         t.ruleHash = keccak256(abi.encode(r, time, t.eligible, scale, t.lines));
     }
 
-    function weight(Book storage b, Tally storage t, address holder, uint64 time)
-        external
-        view
-        returns (uint256 total)
-    {
+    function weight(Book storage b, Tally storage t, address holder, uint64 time) external view returns (uint256) {
+        return _weightOf(b, t, holder, time);
+    }
+
+    function _weightOf(Book storage b, Tally storage t, address holder, uint64 time) private view returns (uint256 total) {
         for (uint256 i; i < t.lines.length; ++i) {
             Line storage line = t.lines[i];
             total += line.multiplier * at(b.balances[line.printer][holder], time);

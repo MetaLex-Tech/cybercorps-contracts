@@ -687,11 +687,14 @@ contract RoundManager is
     error GovernanceRequired();
 
     function bindGovernance(address manager, address issuance) external {
-        if (msg.sender != LexScrowStorage.getCorp() || manager.code.length == 0 ||
+        RoundManagerStorage.RoundManagerData storage ds = RoundManagerStorage.roundManagerStorage();
+        address corp = LexScrowStorage.getCorp();
+        if (msg.sender != corp || manager.code.length == 0 ||
             address(RoundManagerStorage.getIssuanceManager()) != issuance ||
-            RoundManagerStorage.roundManagerStorage().unseededRounds != 0 ||
-            RoundManagerStorage.roundManagerStorage().governance != address(0)) revert GovernanceRequired();
-        RoundManagerStorage.roundManagerStorage().governance = manager;
+            ds.unseededRounds != 0 ||
+            (IGovernedCompany(corp).formationHash() == 0 && !ds.reconciled) ||
+            ds.governance != address(0)) revert GovernanceRequired();
+        ds.governance = manager;
     }
 
     function _authorizeUpgrade(

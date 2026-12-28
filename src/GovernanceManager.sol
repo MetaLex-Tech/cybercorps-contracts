@@ -47,6 +47,7 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
         uint64 passedAt;
         uint128 classA;
         uint128 classB;
+        uint128 scope;
     }
 
     struct Consent {
@@ -68,6 +69,8 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
     bytes32 public constant CONSENT_TYPEHASH = keccak256(
         "WrittenConsent(address company,address voter,uint256 epoch,uint256 proposalId,uint8 action,address target,uint256 value,bytes32 payloadHash,bytes32 document,bytes32 rulesHash,uint256 requirement,bool support,uint256 nonce,uint64 expiry)"
     );
+    uint64 public constant MAX_RECORD_AGE = 60 days;
+    uint64 public constant MAX_ELECTION_RECORD_AGE = 5 minutes;
 
     uint64 public baseline;
     // Coarse expiry for one-use printer approvals and formation offers and rounds. Proposals use
@@ -116,11 +119,11 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
         onlyCapitalization
     {
         Voting.checkpoint(book, printer, from, oldUnits, to, units);
+        if (active && book.printers.length > Voting.MAX_VOTING_PRINTERS) revert Voting.TooManyPrinters();
     }
 
     function setMembership(address printer, uint256 c, uint256 s) external onlyCapitalization {
         Voting.membership(book, printer, c, s);
-        if (active && book.printers.length > 32) revert Voting.TooManyPrinters();
     }
 
     function setInitialRate(Voting.Rate calldata rate) external configuring {
@@ -144,9 +147,7 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
     }
 
     function scopePolicy(Actions.Kind kind, uint128 scope) public view returns (Actions.Policy memory) {
-        if (policies.rules[kind][scope].length == 0) scope = 0;
-        if (policies.rules[kind][scope].length == 0) revert InvalidConfiguration();
-        return abi.decode(policies.rules[kind][scope], (Actions.Policy));
+        return PolicyBook.read(policies, kind, scope);
     }
 
     function _initializeModule() internal override {
@@ -154,7 +155,9 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
     }
 
     function _activate() internal override {
-        if (book.defaultCount != _cm().declaredClasses() || book.printers.length > 32) revert InvalidConfiguration();
+        if (book.defaultCount != _cm().declaredClasses() || book.printers.length > Voting.MAX_VOTING_PRINTERS) {
+            revert InvalidConfiguration();
+        }
         // Missing policies disable their action. An issuer must always have a way to amend policy
         // and elect a successor without relying on the incumbent body or an officer.
         policyFor(Actions.Kind.ReplaceBody);
@@ -176,7 +179,7 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
 
     /// @notice Changes when anything that an approval for this action relies on has changed.
     function authorizationEpoch(Actions.Kind kind, uint256 classA, uint256 classB) external view returns (uint256) {
-        return PolicyBook.version(policies, kind, classA, classB);
+        return PolicyBook.version(policies, kind, 0, classA, classB);
     }
 
     function rotateBody() external onlyCompany {
@@ -224,6 +227,16 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
         _execute(id, data);
     }
 
+    function _latestRecordDate() private view returns (uint64) {
+        CapitalizationManager cm = _cm();
+        CapitalizationManager.Phase ph = cm.phase();
+        if (ph == CapitalizationManager.Phase.Validating || ph == CapitalizationManager.Phase.Applying) {
+            (,, uint64 lockedAt,,) = cm.splits(cm.splitProposal());
+            return lockedAt == 0 ? 0 : lockedAt - 1;
+        }
+        return uint64(block.timestamp - 1);
+    }
+
     function _propose(
         Actions.Kind kind,
         bytes calldata data,
@@ -233,10 +246,16 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
         uint64 deadline
     ) private returns (uint256 id) {
         _checkTime(recordDate);
+        if (block.timestamp - recordDate > MAX_RECORD_AGE) revert InvalidTime();
         // Holder elections remain available during an unfinished pre-write split so a stalled split
         // cannot freeze board replacement.
         if (_cm().phase() != CapitalizationManager.Phase.Idle && (kind != Actions.Kind.ReplaceBody || _cm().wrote())) {
             revert InvalidProposal();
+        }
+        uint64 checkLatest;
+        if (kind == Actions.Kind.ReplaceBody) {
+            checkLatest = _latestRecordDate();
+            if (recordDate > checkLatest || checkLatest - recordDate > MAX_ELECTION_RECORD_AGE) revert InvalidTime();
         }
         id = ++proposalCount;
         Proposal storage p = _proposals[id];
@@ -250,20 +269,24 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
         p.kind = kind;
         p.proposer = msg.sender;
         p.target = Actions.target(company, kind, data);
-        p.epoch = PolicyBook.version(policies, kind, p.classA, p.classB);
+        p.scope = scope;
+        p.epoch = PolicyBook.version(policies, kind, scope, p.classA, p.classB);
         p.recordDate = recordDate;
         p.close = close;
         p.deadline = deadline;
         p.document = document;
         p.payloadHash = keccak256(data);
-        (, bool holder) = _collect(id, kind, policy.requirements, recordDate);
+        (, bool holder) =
+            Voting.collect(book, tallies[id], policy.requirements, _cm(), matter(kind), recordDate, checkLatest, msg.sender);
         _checkProposer(policy.proposers, holder);
         if (compound) {
-            Actions.Policy memory cap = scopePolicy(Actions.Kind.ClassCap, scope);
-            (Voting.Requirement[] memory extra, bool capHolder) =
-                _collect(id, Actions.Kind.ClassCap, cap.requirements, recordDate);
-            _checkProposer(cap.proposers, capHolder);
-            policy = Actions.combine(policy, cap, extra, tallies[id].length);
+            Actions.Kind extraKind = kind == Actions.Kind.Split ? Actions.Kind.ClassCap : Actions.Kind.ReplaceBody;
+            Actions.Policy memory extraPolicy = scopePolicy(extraKind, kind == Actions.Kind.Split ? scope : 0);
+            (Voting.Requirement[] memory extra, bool extraHolder) = Voting.collect(
+                book, tallies[id], extraPolicy.requirements, _cm(), matter(extraKind), recordDate, 0, msg.sender
+            );
+            if (kind == Actions.Kind.Split) _checkProposer(extraPolicy.proposers, extraHolder);
+            policy = Actions.combine(policy, extraPolicy, extra, tallies[id].length, kind == Actions.Kind.Policy);
             if (deadline <= uint256(close) + policy.delay) revert InvalidTime();
         }
         rules[id] = abi.encode(policy);
@@ -275,25 +298,6 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
         emit Proposed(id, kind, msg.sender, data, document, digest);
         // Proposing is the body's own decision on the exact action, so it needs no second call.
         if (policy.body && msg.sender == company.governingBody()) _approveAsBody(id);
-    }
-
-    function _collect(uint256 id, Actions.Kind kind, Voting.Requirement[] memory reqs, uint64 recordDate)
-        private
-        returns (Voting.Requirement[] memory extra, bool holder)
-    {
-        uint256 added;
-        extra = new Voting.Requirement[](reqs.length);
-        for (uint256 i; i < reqs.length; ++i) {
-            Voting.Tally storage t = tallies[id].push();
-            Voting.snapshot(book, t, reqs[i], _cm(), matter(kind), recordDate);
-            if (Voting.weight(book, t, msg.sender, recordDate) != 0) holder = true;
-            bool duplicate;
-            for (uint256 j; j + 1 < tallies[id].length; ++j) {
-                if (t.ruleHash == tallies[id][j].ruleHash) duplicate = true;
-            }
-            if (duplicate) tallies[id].pop();
-            else extra[added++] = reqs[i];
-        }
     }
 
     function _checkProposer(Actions.Proposers who, bool holder) private view {
@@ -329,7 +333,7 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
         if (p.epoch == 0) revert InvalidProposal();
         if (p.executed) return State.Executed;
         if (p.cancelled) return State.Cancelled;
-        if (p.epoch != PolicyBook.version(policies, p.kind, p.classA, p.classB)) return State.Invalidated;
+        if (p.epoch != PolicyBook.version(policies, p.kind, p.scope, p.classA, p.classB)) return State.Invalidated;
         if (block.timestamp > p.deadline) return State.Expired;
         if (p.passedAt != 0) return State.Approved;
         Actions.Policy memory policy = proposalPolicy(id);
@@ -500,12 +504,7 @@ contract GovernanceManager is CompanyModule, EIP712Upgradeable {
                 kind == Actions.Kind.CreatePrinter ? governanceEpoch : p.epoch
             );
         }
-        // Limits, printers, standing permissions and nominations leave other approvals intact.
-        if (
-            kind != Actions.Kind.ClassCap && kind != Actions.Kind.SeriesCap && kind != Actions.Kind.CreatePrinter
-                && kind != Actions.Kind.ReplaceBody && kind != Actions.Kind.PreapproveCertificates
-        ) {
-            PolicyBook.invalidate(policies, kind, p.classA, p.classB);
+        if (PolicyBook.invalidate(policies, kind, p.scope, p.classA, p.classB)) {
             emit EpochChanged(++governanceEpoch);
         }
         emit Executed(id, msg.sender);

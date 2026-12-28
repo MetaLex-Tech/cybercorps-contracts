@@ -645,9 +645,16 @@ contract GovernedRoundReviewRegressionsTest is MinimumRaiseFixture {
     }
 
     function _adopt(uint256 authorized) private {
-        bytes32 hash = _proposeAdoption(authorized);
+        _proposeAdoption(authorized);
+        CyberCorp issuer = CyberCorp(corp);
+        uint64 end = uint64(block.timestamp + 1 days);
+        vm.startPrank(corpOwner);
+        cm.seedCommitments(bytes32(0), new bytes32[](0));
+        bytes32 hash = issuer.activationHash(board, EVIDENCE, end);
+        issuer.proposeGovernance(board, EVIDENCE, end, hash);
+        vm.stopPrank();
         vm.prank(board);
-        CyberCorp(corp).acceptGoverningBody(hash);
+        issuer.acceptGoverningBody(hash);
     }
 
     function _proposeAdoption(uint256 authorized) private returns (bytes32 hash) {
@@ -772,20 +779,35 @@ contract GovernedRoundReviewRegressionsTest is MinimumRaiseFixture {
         im.createCert(printer, dm, d);
 
         // Committed round allocation settles cleanly during Preparing and clears the reservation.
+        address capFactory = cm.upgradeFactory();
+        assertTrue(capFactory != address(0));
         RoundManager(roundManager).settle(_one(a));
         _assertAllocated(a);
+        // Guard against Solidity 0.8.28 transient `delete` corrupting persistent slot 1 (upgradeFactory + active).
+        assertTrue(CyberCorp(corp).governanceActive());
+        assertTrue(gm.active());
+        assertTrue(cm.active());
+        assertEq(cm.upgradeFactory(), capFactory);
         (,, uint256 outstanding, uint256 reserved) = cm.classCaps(1);
         assertEq(outstanding, 10000 ether);
         assertEq(reserved, 0);
         assertEq(cm.pendingLots(printer), 0);
 
-        // Now beginSplit and completion succeed.
+        // Now beginSplit and completion succeed, keeping all three active and caps enforced.
         cm.beginSplit();
         cm.validateSplitBatch(10);
         cm.processSplitBatch(10);
+        assertTrue(CyberCorp(corp).governanceActive());
+        assertTrue(gm.active());
+        assertTrue(cm.active());
+        assertEq(cm.upgradeFactory(), capFactory);
         (,, outstanding, reserved) = cm.classCaps(1);
         assertEq(outstanding, 20000 ether);
         assertEq(reserved, 0);
+        d.unitsRepresented = 1;
+        vm.prank(corpOwner);
+        vm.expectRevert(abi.encodeWithSelector(Cap.CapExceeded.selector, false, 1, 20000 ether, 20000 ether + 1));
+        im.createCert(printer, investors[1], d);
     }
 
     /// @notice Finding #4: Missed formation acceptance deadline can be recovered by a governance

@@ -84,6 +84,9 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         Actions.Policy memory boardPolicy;
         boardPolicy.body = true;
         gm.setInitialPolicy(Actions.Kind.Split, boardPolicy);
+        if (opening.length == 0) {
+            cm.seedCommitments(bytes32(0), new bytes32[](0));
+        }
         uint64 end = uint64(block.timestamp + 1 days);
         bytes32 hash = issuer.activationHash(board, EVIDENCE, end);
         issuer.proposeGovernance(board, EVIDENCE, end, hash);

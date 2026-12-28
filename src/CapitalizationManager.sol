@@ -370,8 +370,9 @@ contract CapitalizationManager is CompanyModule {
                 if (owner != company.roundManager() || printer != settlingPrinter || units != settlingUnits) {
                     revert Locked();
                 }
-                delete settlingPrinter;
-                delete settlingUnits;
+                // Explicit zero assignments avoid solc 0.8.28 via-IR `delete` transient-storage bug (fixed in 0.8.34).
+                settlingPrinter = address(0);
+                settlingUnits = 0;
             }
             p.pending += units;
             ++pendingLots[printer];

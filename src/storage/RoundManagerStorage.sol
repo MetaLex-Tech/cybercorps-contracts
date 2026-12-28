@@ -215,6 +215,8 @@ library RoundManagerStorage {
         // Minimums becoming binding during inactive installation must be included in reconciliation.
         mapping(bytes32 => bool) unseeded;
         uint256 unseededRounds;
+        // Explicit opening reconciliation confirmation for v5 upgrades (which have no onchain round list).
+        bool reconciled;
     }
 
     /// @notice Retrieves the storage reference for the RoundManagerData struct

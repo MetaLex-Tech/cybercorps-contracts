@@ -155,7 +155,14 @@ library RoundGovernance {
             return;
         }
         address cm = IGovernedCompany(LexScrowStorage.getCorp()).capitalizationManager();
-        if (opening && (msg.sender != cm || ds.governance != address(0))) revert InvalidCommitments();
+        if (opening) {
+            if (msg.sender != cm || ds.governance != address(0)) revert InvalidCommitments();
+            if (roundId == bytes32(0) && ids.length == 0) {
+                if (ds.unseededRounds != 0) revert InvalidCommitments();
+                ds.reconciled = true;
+                return;
+            }
+        }
         if (!ds.minRaiseMet[roundId] || ds.committedTotal[roundId] == 0) revert InvalidCommitments();
         Round storage round = ds.rounds[roundId];
         uint8 decimals = IERC20Metadata(round.paymentToken).decimals();
@@ -180,6 +187,9 @@ library RoundGovernance {
             }
         }
         if (listed != ds.committedTotal[roundId]) revert InvalidCommitments();
-        if (opening) RoundManagerStorage.clearUnseeded(ds, roundId);
+        if (opening) {
+            RoundManagerStorage.clearUnseeded(ds, roundId);
+            ds.reconciled = true;
+        }
     }
 }

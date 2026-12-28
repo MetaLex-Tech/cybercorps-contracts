@@ -153,6 +153,13 @@ library CorporateActions {
         returns (uint128 policyScope, bool compound, uint128 a, uint128 b)
     {
         CapitalizationManager cm = CapitalizationManager(company.capitalizationManager());
+        if (kind == Kind.Policy) {
+            PolicyChange[] memory changes = abi.decode(data, (PolicyChange[]));
+            for (uint256 i; i < changes.length; ++i) {
+                if (changes[i].kind == Kind.ReplaceBody) return (0, true, 0, 0);
+            }
+            return (0, false, 0, 0);
+        }
         if (kind == Kind.Split) {
             CapitalizationManager.SplitTerms memory terms = abi.decode(data, (CapitalizationManager.SplitTerms));
             return (terms.classId, terms.newStatus != CapitalizationManager.Status.Undeclared, terms.classId, 0);
@@ -188,22 +195,27 @@ library CorporateActions {
         return scope.series ? uint128(cm.parentClass(scope.id)) : scope.id;
     }
 
-    /// @dev Neither constituent approval can be weakened by combining a cap change with a split.
-    function combine(Policy memory policy, Policy memory cap, Voting.Requirement[] memory extra, uint256 total)
-        external
-        pure
-        returns (Policy memory)
-    {
+    /// @dev Neither constituent approval can be weakened by combining two policies.
+    function combine(
+        Policy memory policy,
+        Policy memory extraPolicy,
+        Voting.Requirement[] memory extra,
+        uint256 total,
+        bool unifyWithdrawal
+    ) external pure returns (Policy memory) {
         uint256 primary = policy.requirements.length;
-        if (total > 8 || (policy.withdrawal != cap.withdrawal && primary != 0 && cap.requirements.length != 0)) {
-            revert BadAction();
+        if (total > 8) revert BadAction();
+        if (primary != 0 && extraPolicy.requirements.length != 0 && policy.withdrawal != extraPolicy.withdrawal) {
+            if (!unifyWithdrawal) revert BadAction();
+            policy.withdrawal = true;
+        } else if (primary == 0) {
+            policy.withdrawal = extraPolicy.withdrawal;
         }
-        if (primary == 0) policy.withdrawal = cap.withdrawal;
-        policy.body = policy.body || cap.body;
-        policy.proposerCancel = policy.proposerCancel && cap.proposerCancel;
-        policy.bodyCancel = policy.bodyCancel && cap.bodyCancel;
-        if (cap.delay > policy.delay) policy.delay = cap.delay;
-        if (cap.mode > policy.mode) policy.mode = cap.mode;
+        policy.body = policy.body || extraPolicy.body;
+        policy.proposerCancel = policy.proposerCancel && extraPolicy.proposerCancel;
+        policy.bodyCancel = policy.bodyCancel && extraPolicy.bodyCancel;
+        if (extraPolicy.delay > policy.delay) policy.delay = extraPolicy.delay;
+        if (extraPolicy.mode > policy.mode) policy.mode = extraPolicy.mode;
         Voting.Requirement[] memory combined = new Voting.Requirement[](total);
         for (uint256 i; i < total; ++i) {
             combined[i] = i < primary ? policy.requirements[i] : extra[i - primary];
