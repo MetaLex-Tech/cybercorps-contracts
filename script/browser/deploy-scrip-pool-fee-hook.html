@@ -213,6 +213,9 @@
 </script>
 <script>
 "use strict";
+// A wallet extension can put its own names on the page, such as `var wallet`. Without this scope, the browser then
+// refuses the full script, because it declares the same name.
+(() => {
 const DATA = JSON.parse(document.getElementById("deployment-data").textContent);
 
 // The only address that this page sends a transaction to: the CREATE2 factory, which makes a contract from a salt
@@ -773,6 +776,7 @@ $("copy").onclick = async () => {
 render();
 renderWallets();
 dispatchEvent(new Event("eip6963:requestProvider"));
+})();
 </script>
 </body>
 </html>
