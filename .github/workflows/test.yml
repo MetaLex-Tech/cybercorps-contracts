@@ -103,6 +103,11 @@ jobs:
       - name: Unit tests
         run: forge test --use solc:0.8.28 --via-ir --optimize --optimizer-runs 15 -vvv --nmc '(ForkTest|AdhocTest)'
 
+      # Compiles the frozen inputs in script/browser/scrip-pool-fee-hook with the solc that forge installed. It does
+      # not read src, so a later change of a contract or a dependency does not affect it.
+      - name: Deployment page of the scrip pool fee hook
+        run: python3 script/browser/generate-scrip-pool-fee-hook-page.py
+
   fork:
     name: Fork tests
     needs: size

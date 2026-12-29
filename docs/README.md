@@ -70,7 +70,7 @@ rest.
 | **cyberSign** | Propose and sign agreements with public or private documents and a stated onchain, offchain or mixed execution policy. | [cyberSign](webapp/cybersign.md) |
 | **LeXcheX** | Accredited-investor and compliance credentials attached to a wallet. | [LeXcheX](webapp/lexchex.md) |
 | **cyberTRADE** | Settlement of negotiated secondary trades under an elected exemption pathway. | [Run a secondary trade](how-to/run-a-secondary-trade.md) |
-| **LiquiLeX** | Uniswap v4 liquidity pools for scrip. | [Deploy a LiquiLeX pool](how-to/deploy-liquilex-pool.md) |
+| **LiquiLeX** | Uniswap v4 liquidity pools for scrip. Not available yet. | [Deploy a LiquiLeX pool](how-to/deploy-liquilex-pool.md) |
 
 ## Source code
 

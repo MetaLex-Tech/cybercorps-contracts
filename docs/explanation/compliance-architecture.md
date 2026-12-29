@@ -46,8 +46,8 @@ private company's equity without KYC on every counterparty, while every
 scrip holder who becomes a holder of record passes the full check. Where
 even trading must be gated, a whitelist transfer hook restricts every scrip
 transfer, mints included, to whitelisted addresses. Both models use the same
-contracts, and [Composability and DeFi](composability.md) compares them as
-LiquiLeX pools.
+contracts, and [Composability and DeFi](composability.md) compares them for a
+pool on Uniswap v4.
 
 The register keeps its own gate as well. A v5 LET contract consults its
 transfer hooks at two points, when a LET moves between addresses
@@ -84,14 +84,14 @@ secondary-trading conditions read this registry.
 `NonUSNationalityCondition` checks a zkPassport proof that the address
 belongs to a non-US person, for Reg S and sanctions screening. The proof is
 zero-knowledge, so the address shows its nationality status without
-revealing who holds it, which suits the swap layer of an open LiquiLeX pool.
+revealing who holds it. No swap in a LiquiLeX pool runs this check.
 
 ## Reg D and Reg S call for different gates
 
 | Regime | Typical pattern |
 |---|---|
-| Reg D (US) | LeXcheX accreditation and KYC on every primary investor and at conversion into a LET. Whitelisted LiquiLeX pool. |
-| Reg S (non-US) | zkPassport non-US proof at primary issuance, an optional light zkPassport gate at swap, and a full credential at conversion into a LET. |
+| Reg D (US) | LeXcheX accreditation and KYC on every primary investor and at conversion into a LET. A transfer whitelist on the scrip if trading must be restricted. |
+| Reg S (non-US) | zkPassport non-US proof at primary issuance, and a full credential at conversion into a LET. No check runs on swaps. |
 | Both | An `OrCondition` accepting either path, so one company serves both audiences with two issuance flows. |
 
 ## Holder caps
@@ -109,8 +109,11 @@ acquirer with no attestation as a US investor. The LET contracts'
 holder-count views can feed monitoring of the Exchange Act 12(g) threshold
 and its non-US analogues. The cyberCORPs app lists LET and scrip holders in
 the [Tokenization Hub](../webapp/tokenization-hub.md) and shows a
-stakeholder count on the capTable page, but it does not track 12(g)
-thresholds.
+stakeholder count on the capTable page. On networks that have the holder
+limit tracker, that page also has a **Section 12(g) holder-of-record
+tracker** panel. For each LET contract with the tracker attached, it shows
+the holders and the non-accredited holders beside the caps the company
+configured.
 
 ## See also
 

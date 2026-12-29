@@ -26,7 +26,7 @@
 | **LeXcheX** | MetaLeX's onchain accreditation and KYC/AML credential system: soulbound, wallet-bound NFT credentials. See [LeXcheX](../webapp/lexchex.md). |
 | **LeXcheXBadge** | The unified soulbound credential registry (LeXcheX v2, `src/creds/lexchexBadge.sol`): fact-keyed credential attributes with expiries, read by the badge-scoped secondary-trading [conditions](conditions.md). |
 | **LeXscroWLite** | The atomic deal-closing escrow, implemented as the `LexScrowStorage` library linked into `DealManager` and `RoundManager`. See [LeXscroWLite](contracts/LeXscroWLite.md). |
-| **LiquiLeX** | AMM-native secondary liquidity for scrip, using Uniswap v4 pools and the `MetalexIssuerFeeHook`. See [Deploy a LiquiLeX pool](../how-to/deploy-liquilex-pool.md). |
+| **LiquiLeX** | AMM-native secondary liquidity for scrip, using Uniswap v4 pools and the `MetalexIssuerFeeHook`. Not available yet. See [Deploy a LiquiLeX pool](../how-to/deploy-liquilex-pool.md). |
 | **MetaDAO** | A futarchy-governed token launchpad that prescribes the legal entity a project uses: a segregated portfolio of a Cayman Islands segregated portfolio company. `MetaDAOFactory` deploys the structure, and the cyberCORPs app has a formation page for it. See [Launchpads](../webapp/launchpads.md). |
 | **mission control** | The cyberCORPs app's company dashboard. It shows what is true about the company now and what needs action, such as contract upgrades, formation steps, annual reports and cap table checks. See [Run your company](../webapp/company.md). |
 | **Pointer tokenization** | Token issuance where the chain is a notification layer and the official register lives offchain. Contrast with constitutive tokenization. |
