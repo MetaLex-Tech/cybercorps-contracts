@@ -59,7 +59,7 @@ Related past findings (Hexens, `audits/hexens-metalex-jul-aug26(Final).pdf`):
 
 | Finding | Recorded response | At this revision |
 | --- | --- | --- |
-| MTLX1-17 (Medium), renewal authorization can be used again | Acknowledged | PR #230 adds single use, the token and a deadline. **The owner must confirm the change of response** |
+| MTLX1-17 (Medium), renewal authorization can be used again | Acknowledged | The owner confirmed the fix in PR #230. A renewal authorization names the token and deadline and works once. |
 | MTLX1-24 (Low), escrow signature not checked for partner factories | Acknowledged; owner decision 2026-11-30 | Unchanged |
 | MTLX1-26 (Low), MTLX1-41 (High), deployment authorization | Fixed | Holds. Regression tests pass |
 | MTLX1-30 (Low), MTLX1-39 (Medium) | Acknowledged; closed in code later | Holds |
@@ -80,13 +80,33 @@ The Zellic MetaVesT report has no finding on signature checks (text search). No 
 | Contract sizes, same checkout | `forge build --sizes` | All below the limit |
 | Live versions | Public RPC, 2026-12-24 | See the plan |
 
-Independent external review of these contracts is not done.
+The December 24 validation record did not include independent external review.
 
 ## Review and blockers
 
-The owner decides: merge of both PRs, the response to MTLX1-17, and when to upgrade.
+The owner confirmed the MTLX1-17 fix and reported reviewer approval of PR #230. The
+upgrade decision remains separate.
+
+### Existing-company upgrade checks
+
+- Validated on 2026-12-29 at `4513ef14` with local changes to
+  `test/SafeSignatureUpgradeForkTest.t.sol` and `test/createx/UpgradeCoreScriptForkTest.t.sol`.
+  All 34 fork tests and 100 unit tests in the selected suites passed. Nothing was skipped.
+- Test against the deployed December implementations on Base. Create and sign transactions
+  before changing the registry, then reuse those signatures and escrow records after the
+  change. Cover paid and partially filled rounds, minimum-raise settlement and refunds,
+  tickets, secondary offers, agreement delegation and void requests, and LeXcheX renewal.
+- Rehearse the generated core upgrade calls on pinned Ethereum, Base, Arbitrum and Robinhood
+  forks. Check the implementations, manager references, and ZKPassport settings after the calls.
+  The rollout preserves Arbitrum's empty ZKPassport configuration.
+- The fork checks use test keys and execute locally. The testnet sign, simulate and submit
+  checks with an ordinary wallet and a Safe remain a separate release gate.
 
 ## Next action and handoff
 
-Review and merge the review PR into PR #230. The app part is in `MetaLex-Tech/metalex-webapp`, task record
+PR #242 is already part of PR #230. The app part is in `MetaLex-Tech/metalex-webapp`, task record
 `notes/ai/tasks/contract-wallet-signatures.md`.
+
+Webapp PRs #5494 and #8439 are merged. Before production, register the deployed registry
+build and update the manager checks for sponsored formation, MetaDAO, and separate LET setup.
+The current webapp `develop` still uses the previous manager versions in those checks.
