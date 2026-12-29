@@ -301,9 +301,8 @@ contract CyberScripUpgradeForkTest is Test {
             corp
         );
 
-        // Newly deployed corp AUTH owner is the factory by default. Grant owner to issuerA for owner-gated upgrades.
-        vm.prank(deployment.cyberCorpFactory);
-        BorgAuth(auth).updateRole(issuerA, 99);
+        // Founding officer (issuerA) already holds role 200 (>= OWNER_ROLE) on the corp's BorgAuth.
+        assertGe(BorgAuth(auth).userRoles(issuerA), BorgAuth(auth).OWNER_ROLE());
 
         IssuanceManager issuanceManager = IssuanceManager(issuanceManagerAddr);
         _upgradeCoreStackForCorp(
@@ -1505,8 +1504,8 @@ contract CyberScripUpgradeForkTest is Test {
             endTime
         );
 
-        vm.prank(deployment.cyberCorpFactory);
-        BorgAuth(auth).updateRole(companyOwner, 99);
+        // Founding officer (companyOwner) already holds role 200 (>= OWNER_ROLE) on the corp's BorgAuth.
+        assertGe(BorgAuth(auth).userRoles(companyOwner), BorgAuth(auth).OWNER_ROLE());
 
         issuanceManager = IssuanceManager(issuanceManagerAddr);
         _upgradeCoreStackForCorp(
