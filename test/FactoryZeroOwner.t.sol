@@ -12,11 +12,14 @@ import {PumpCorpFactory} from "../src/PumpCorpFactory.sol";
 import {ParentCoFactory} from "../src/ParentCoFactory.sol";
 import {MetaDAOFactory} from "../src/MetaDAOFactory.sol";
 import {CyberCorpSingleFactory} from "../src/CyberCorpSingleFactory.sol";
+import {DealManagerFactory} from "../src/DealManagerFactory.sol";
 import {RoundManagerFactory} from "../src/RoundManagerFactory.sol";
 import {BorgAuth} from "../src/libs/auth.sol";
 import {CompanyOfficer, SecurityClass, SecuritySeries} from "../src/CyberCorpConstants.sol";
+import {CertificateDetails} from "../src/interfaces/ILedgerEntryToken.sol";
 import {CyberCertData, RoundType} from "../src/interfaces/IRoundManager.sol";
 import {CorpFactoryMetadataLib} from "../src/libs/CorpFactoryMetadataLib.sol";
+import {CyberAgreementUtils} from "./libs/CyberAgreementUtils.sol";
 
 /// @title Factory BorgAuth zeroOwner and renounceAuthOwnership Regressions
 /// @notice Verifies that none of the four company deployment factories retains OWNER_ROLE
@@ -583,6 +586,111 @@ contract FactoryZeroOwnerTest is Test {
         pumpFactory.renounceAuthOwnership(batch);
     }
 
+    function test_PumpCorpFactory_deployCyberCorpAndCreateOffer_dropsFactoryOwnerRole() public {
+        bytes32 templateId = keccak256("pump.offer.template.v1");
+        string[] memory globalFields = new string[](1);
+        globalFields[0] = "dealName";
+        string[] memory partyFields = new string[](1);
+        partyFields[0] = "signerName";
+        registry.createTemplate(templateId, "Pump Offer", "ipfs://pump-offer", globalFields, partyFields);
+
+        uint256 rawSalt = 616161;
+        CompanyOfficer memory offerOfficer = _officer(officer, "Founder One");
+        bytes32 deploymentSalt = pumpFactory.computeDeploymentSalt(
+            keccak256(abi.encodePacked(rawSalt)),
+            "Pump Offer Corp",
+            "C-Corp",
+            "DE",
+            "contact@pumpoffer.example",
+            "Arbitration",
+            companyPayable,
+            offerOfficer
+        );
+        address predictedDealManager = DealManagerFactory(pumpFactory.dealManagerFactory())
+            .computeDealManagerAddress(deploymentSalt, address(pumpFactory));
+
+        string[] memory globalValues = new string[](1);
+        globalValues[0] = "Seed Deal";
+        address[] memory parties = new address[](2);
+        parties[0] = officer;
+        parties[1] = address(0);
+        string[][] memory partyValues = new string[][](1);
+        partyValues[0] = new string[](1);
+        partyValues[0][0] = "Founder One";
+
+        bytes32 expectedAgreementId = keccak256(
+            abi.encode(templateId, rawSalt, globalValues, parties, bytes32(0), predictedDealManager)
+        );
+        bytes memory offerSig = CyberAgreementUtils.signAgreementTypedData(
+            vm,
+            registry.DOMAIN_SEPARATOR(),
+            registry.SIGNATUREDATA_TYPEHASH(),
+            expectedAgreementId,
+            "ipfs://pump-offer",
+            globalFields,
+            partyFields,
+            globalValues,
+            partyValues[0],
+            OFFICER_PK
+        );
+
+        (, , CyberCertData[] memory certData, , address[] memory conditions) = _roundFixtures();
+        CertificateDetails[] memory details = new CertificateDetails[](1);
+        details[0] = CertificateDetails({
+            signingOfficerName: "Founder One",
+            signingOfficerTitle: "CEO",
+            investmentAmountUSD: TICKET,
+            issuerUSDValuationAtTimeOfInvestment: VALUATION,
+            unitsRepresented: TICKET,
+            legalDetails: "Seed Offer Terms",
+            extensionData: ""
+        });
+
+        vm.prank(officer);
+        (
+            address corp,
+            address authAddr,
+            address issuanceMgr,
+            address dealMgr,
+            address roundMgr,
+            address[] memory printers,
+            bytes32 agreementId,
+            uint256[] memory certIds
+        ) = pumpFactory.deployCyberCorpAndCreateOffer(
+            rawSalt,
+            "Pump Offer Corp",
+            "C-Corp",
+            "DE",
+            "contact@pumpoffer.example",
+            "Arbitration",
+            companyPayable,
+            offerOfficer,
+            certData,
+            templateId,
+            address(paymentToken),
+            globalValues,
+            parties,
+            TICKET,
+            partyValues,
+            offerSig,
+            details,
+            conditions,
+            bytes32(0),
+            block.timestamp + 7 days
+        );
+
+        assertEq(dealMgr, predictedDealManager, "predicted dealManager matches");
+        assertEq(agreementId, expectedAgreementId, "offer agreement created");
+        assertEq(printers.length, 1, "cert printer created");
+        assertEq(certIds.length, 1, "cert minted");
+        assertEq(BorgAuth(authAddr).userRoles(address(pumpFactory)), 0, "pumpFactory must drop OWNER_ROLE after offer");
+        assertEq(BorgAuth(authAddr).userRoles(officer), 200);
+        assertEq(BorgAuth(authAddr).userRoles(corp), 200);
+        assertEq(BorgAuth(authAddr).userRoles(issuanceMgr), 99);
+        assertEq(BorgAuth(authAddr).userRoles(dealMgr), 99);
+        assertEq(BorgAuth(authAddr).userRoles(roundMgr), 99);
+    }
+
     // -------------------------------------------------------------------------
     // ParentCoFactory
     // -------------------------------------------------------------------------
@@ -776,5 +884,242 @@ contract FactoryZeroOwnerTest is Test {
 
         vm.prank(owner);
         metaDAOFactory.renounceAuthOwnership(batch);
+    }
+
+    function _registerFormationTemplates(bytes32 segCoTemplateId, bytes32 boardConsentTemplateId)
+        internal
+        returns (string[] memory globalFields, string[] memory partyFields)
+    {
+        globalFields = new string[](6);
+        globalFields[0] = "founder";
+        globalFields[1] = "enterprise";
+        globalFields[2] = "companyName";
+        globalFields[3] = "companyType";
+        globalFields[4] = "companyJurisdiction";
+        globalFields[5] = "companyContact";
+
+        partyFields = new string[](2);
+        partyFields[0] = "name";
+        partyFields[1] = "contact";
+
+        registry.createTemplate(segCoTemplateId, "SegCo Formation", "ipfs://segco", globalFields, partyFields);
+        registry.createTemplate(
+            boardConsentTemplateId, "Board Consent", "ipfs://board-consent", globalFields, partyFields
+        );
+    }
+
+    function test_ParentCoFactory_deployCorpContractFor_dropsFactoryOwnerRole() public {
+        bytes32 segCoTemplateId = keccak256("parentco.segco.template.v1");
+        bytes32 boardConsentTemplateId = keccak256("parentco.board.template.v1");
+        (string[] memory globalFields, string[] memory partyFields) =
+            _registerFormationTemplates(segCoTemplateId, boardConsentTemplateId);
+
+        CompanyOfficer[] memory parentOfficers = new CompanyOfficer[](1);
+        parentOfficers[0] = _officer(officer, "Parent Officer 1");
+        bytes32 authDigest =
+            parentCoFactory.escrowAuthorizationHash(parentOfficers[0].name, parentOfficers[0].contact);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(OFFICER_PK, authDigest);
+        bytes memory escrowSig = abi.encodePacked(r, s, v);
+
+        vm.startPrank(owner);
+        parentCoFactory.setParentCoOfficers(parentOfficers);
+        parentCoFactory.setParentCoSignatureHash(escrowSig);
+        registry.setLegacyEscrowFinalizer(address(parentCoFactory), true);
+        vm.stopPrank();
+
+        uint256 subSalt = 717171;
+        string[] memory globalValues = new string[](6);
+        globalValues[0] = "Sub Founder";
+        globalValues[1] = "ParentCo Enterprise";
+        globalValues[2] = "Parent SubCo";
+        globalValues[3] = "Series LLC";
+        globalValues[4] = "DE";
+        globalValues[5] = "sub@parentco.example";
+
+        string[] memory partyValues = new string[](2);
+        partyValues[0] = "Sub Officer";
+        partyValues[1] = "officer@example.com";
+
+        address[] memory segCoParties = new address[](2);
+        segCoParties[0] = officer;
+        segCoParties[1] = officer2;
+        bytes32 expectedSegCoId = keccak256(
+            abi.encode(segCoTemplateId, subSalt, globalValues, segCoParties, bytes32(0), address(parentCoFactory))
+        );
+        bytes memory deployerSig = CyberAgreementUtils.signAgreementTypedData(
+            vm,
+            registry.DOMAIN_SEPARATOR(),
+            registry.SIGNATUREDATA_TYPEHASH(),
+            expectedSegCoId,
+            "ipfs://segco",
+            globalFields,
+            partyFields,
+            globalValues,
+            partyValues,
+            OFFICER2_PK
+        );
+
+        (address subCorp, address subAuth, address subIssuance, address subDealMgr, address subRoundMgr, , , ) =
+            parentCoFactory.deployCorpContractFor(
+                subSalt,
+                "Parent SubCo",
+                "Series LLC",
+                "DE",
+                "sub@parentco.example",
+                "Arbitration",
+                companyPayable,
+                _officer(officer2, "Sub Officer"),
+                segCoTemplateId,
+                boardConsentTemplateId,
+                globalValues,
+                partyValues,
+                deployerSig,
+                officer2
+            );
+
+        assertEq(
+            BorgAuth(subAuth).userRoles(address(parentCoFactory)),
+            0,
+            "deployCorpContractFor must drop factory OWNER_ROLE"
+        );
+        assertEq(BorgAuth(subAuth).userRoles(officer2), 200);
+        assertEq(BorgAuth(subAuth).userRoles(subCorp), 200);
+        assertEq(BorgAuth(subAuth).userRoles(subIssuance), 99);
+        assertEq(BorgAuth(subAuth).userRoles(subDealMgr), 99);
+        assertEq(BorgAuth(subAuth).userRoles(subRoundMgr), 99);
+        assertTrue(registry.hasSigned(expectedSegCoId, officer), "parent officer signed segCo");
+        assertTrue(registry.hasSigned(expectedSegCoId, officer2), "deployer signed segCo");
+    }
+
+    function test_MetaDAOFactory_deployMetaDAOContractFor_dropsFactoryOwnerRole() public {
+        bytes32 segCoTemplateId = keccak256("metadao.segco.template.v1");
+        bytes32 boardConsentTemplateId = keccak256("metadao.board.template.v1");
+        (string[] memory globalFields, string[] memory partyFields) =
+            _registerFormationTemplates(segCoTemplateId, boardConsentTemplateId);
+
+        vm.startPrank(owner);
+        metaDAOFactory.setMetaDAOOfficer(_officer(officer, "MetaDAO Officer"));
+        metaDAOFactory.setMetaDAOSignatureHash(hex"1234");
+        registry.setLegacyEscrowFinalizer(address(metaDAOFactory), true);
+        vm.stopPrank();
+
+        uint256 subSalt = 818181;
+        string[] memory globalValues = new string[](6);
+        globalValues[0] = "Meta Founder";
+        globalValues[1] = "MetaDAO Enterprise";
+        globalValues[2] = "MetaDAO SubCo";
+        globalValues[3] = "LLC";
+        globalValues[4] = "DE";
+        globalValues[5] = "sub@metadao.example";
+
+        string[] memory partyValues = new string[](2);
+        partyValues[0] = "Sub Officer";
+        partyValues[1] = "officer@example.com";
+
+        address[] memory segCoParties = new address[](2);
+        segCoParties[0] = officer;
+        segCoParties[1] = officer2;
+        bytes32 expectedSegCoId = keccak256(
+            abi.encode(segCoTemplateId, subSalt, globalValues, segCoParties, bytes32(0), address(metaDAOFactory))
+        );
+        bytes memory deployerSig = CyberAgreementUtils.signAgreementTypedData(
+            vm,
+            registry.DOMAIN_SEPARATOR(),
+            registry.SIGNATUREDATA_TYPEHASH(),
+            expectedSegCoId,
+            "ipfs://segco",
+            globalFields,
+            partyFields,
+            globalValues,
+            partyValues,
+            OFFICER2_PK
+        );
+
+        (address subCorp, address subAuth, address subIssuance, address subDealMgr, , , , ) =
+            metaDAOFactory.deployMetaDAOContractFor(
+                subSalt,
+                "MetaDAO SubCo",
+                "LLC",
+                "DE",
+                "sub@metadao.example",
+                "Arbitration",
+                companyPayable,
+                _officer(officer2, "Sub Officer"),
+                segCoTemplateId,
+                boardConsentTemplateId,
+                globalValues,
+                partyValues,
+                deployerSig,
+                officer2
+            );
+
+        assertEq(
+            BorgAuth(subAuth).userRoles(address(metaDAOFactory)),
+            0,
+            "deployMetaDAOContractFor must drop factory OWNER_ROLE"
+        );
+        assertEq(BorgAuth(subAuth).userRoles(officer2), 200);
+        assertEq(BorgAuth(subAuth).userRoles(subCorp), 200);
+        assertEq(BorgAuth(subAuth).userRoles(subIssuance), 99);
+        assertEq(BorgAuth(subAuth).userRoles(subDealMgr), 99);
+        assertTrue(registry.hasSigned(expectedSegCoId, officer), "parent officer signed segCo");
+        assertTrue(registry.hasSigned(expectedSegCoId, officer2), "deployer signed segCo");
+    }
+
+    function test_ParentCoFactory_and_MetaDAOFactory_renounceAuthOwnership_clearsLegacyParentAuth() public {
+        // ParentCoFactory legacy parentAuth renunciation
+        CompanyOfficer[] memory parentOfficers = new CompanyOfficer[](1);
+        parentOfficers[0] = _officer(officer, "Parent Officer 1");
+        vm.startPrank(owner);
+        parentCoFactory.setParentCoOfficers(parentOfficers);
+        (, address parentCoAuth, , , ) = parentCoFactory.createParentCorp(
+            keccak256("parentco.legacy.parent.v1"),
+            "ParentCo Legacy LLC",
+            "LLC",
+            "DE",
+            "parent@example.com",
+            "Arbitration",
+            companyPayable
+        );
+        vm.stopPrank();
+
+        // Simulate a pre-fix parentAuth where the factory still holds OWNER_ROLE.
+        uint256 parentOwnerRole = BorgAuth(parentCoAuth).OWNER_ROLE();
+        vm.prank(officer);
+        BorgAuth(parentCoAuth).updateRole(address(parentCoFactory), parentOwnerRole);
+        assertEq(BorgAuth(parentCoAuth).userRoles(address(parentCoFactory)), 99);
+
+        address[] memory parentCoBatch = new address[](1);
+        parentCoBatch[0] = parentCoAuth;
+        vm.prank(owner);
+        parentCoFactory.renounceAuthOwnership(parentCoBatch);
+        assertEq(BorgAuth(parentCoAuth).userRoles(address(parentCoFactory)), 0, "parentCo parentAuth cleared");
+        assertEq(BorgAuth(parentCoAuth).userRoles(officer), 200, "parentCo officer preserved");
+
+        // MetaDAOFactory legacy parentAuth renunciation
+        vm.startPrank(owner);
+        metaDAOFactory.setMetaDAOOfficer(_officer(officer, "MetaDAO Parent Officer"));
+        (, address metaParentAuth, , , ) = metaDAOFactory.createParentCorp(
+            keccak256("metadao.legacy.parent.v1"),
+            "MetaDAO Legacy LLC",
+            "LLC",
+            "DE",
+            "metaparent@example.com",
+            "Arbitration",
+            companyPayable
+        );
+        vm.stopPrank();
+
+        uint256 metaOwnerRole = BorgAuth(metaParentAuth).OWNER_ROLE();
+        vm.prank(officer);
+        BorgAuth(metaParentAuth).updateRole(address(metaDAOFactory), metaOwnerRole);
+        assertEq(BorgAuth(metaParentAuth).userRoles(address(metaDAOFactory)), 99);
+
+        address[] memory metaBatch = new address[](1);
+        metaBatch[0] = metaParentAuth;
+        vm.prank(owner);
+        metaDAOFactory.renounceAuthOwnership(metaBatch);
+        assertEq(BorgAuth(metaParentAuth).userRoles(address(metaDAOFactory)), 0, "metaDAO parentAuth cleared");
+        assertEq(BorgAuth(metaParentAuth).userRoles(officer), 200, "metaDAO officer preserved");
     }
 }

@@ -552,9 +552,8 @@ contract CyberScripUpgradeExistingV4ForkTest is Test {
         );
 
 
-        uint256 ownerRole = BorgAuth(auth).OWNER_ROLE();
-        vm.prank(address(corpFactory));
-        BorgAuth(auth).updateRole(companyOwner, ownerRole);
+        // Founding officer (companyOwner) already holds role 200 (>= OWNER_ROLE) on the corp's BorgAuth.
+        assertGe(BorgAuth(auth).userRoles(companyOwner), BorgAuth(auth).OWNER_ROLE());
 
         issuanceManager = IssuanceManager(issuanceManagerAddr);
         _upgradeCoreStackForCorp(corp, issuanceManager);
