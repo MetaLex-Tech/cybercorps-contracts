@@ -22,8 +22,8 @@ contract UpgradeCoreRegistryHarness is UpgradeCoreScript {
     }
 }
 
-/// @notice `UpgradeCoreScript` upgrades CyberAgreementRegistry and sets its ZKPassport config in the Safe batch,
-///         and a second run after the Safe signed the batch finds nothing to do.
+/// @notice `UpgradeCoreScript` upgrades CyberAgreementRegistry, then sets its ZKPassport config and allows Umia's
+///         factory to use the legacy escrow call, in the same Safe batch. A second run after the Safe signed the batch finds nothing to do.
 /// @dev The fork is pinned, so the first run always finds the same changes.
 contract UpgradeCoreRegistryForkTest is Test {
     uint256 internal constant PINNED_BLOCK = 26_045_574;
@@ -38,14 +38,16 @@ contract UpgradeCoreRegistryForkTest is Test {
     }
 
     function test_UpgradeAndZKPassportConfigInSafeBatch_SecondRunDoesNothing() public {
-        // Run 1: the deployer holds no role on mainnet, so the upgrade and the config go to the Safe, in this order.
+        // Run 1: the deployer holds no role on mainnet, so the upgrade and the settings go to the Safe, in this order.
         GnosisTransaction[] memory safeTxs =
             (new UpgradeCoreRegistryHarness()).runRegistryWithArgs(block.chainid, deployerKey);
-        assertEq(safeTxs.length, 2);
+        assertEq(safeTxs.length, 3);
         assertEq(safeTxs[0].to, core.cyberAgreementRegistry);
         assertEq(bytes4(safeTxs[0].data), UUPSUpgradeable.upgradeToAndCall.selector);
         assertEq(safeTxs[1].to, core.cyberAgreementRegistry);
         assertEq(bytes4(safeTxs[1].data), CyberAgreementRegistry.setSignerConditionConfig.selector);
+        assertEq(safeTxs[2].to, core.cyberAgreementRegistry);
+        assertEq(bytes4(safeTxs[2].data), CyberAgreementRegistry.setLegacyEscrowFinalizer.selector);
         for (uint256 i = 0; i < safeTxs.length; i++) {
             vm.prank(core.metalexSafe);
             (bool success,) = safeTxs[i].to.call(safeTxs[i].data);
@@ -60,6 +62,11 @@ contract UpgradeCoreRegistryForkTest is Test {
         assertEq(config.domain, "app.metalex.tech");
         assertEq(config.scope, "cyberagreement-passport");
         assertFalse(config.devMode);
+
+        assertTrue(
+            CyberAgreementRegistry(core.cyberAgreementRegistry)
+                .isLegacyEscrowFinalizer(DeploymentConstants.umia(block.chainid).parentCoFactory)
+        );
 
         // Run 2: the implementation and the config are unchanged, so nothing is sent or queued.
         uint256 nonce = vm.getNonce(deployer);

@@ -13,9 +13,9 @@ can check.
 
 ## When you need a credential
 
-A publicly advertised [cyberRAISE](cyberraise.md) round is open only to
+A publicly advertised [cyberRaise](cyberraise.md) round is open only to
 accredited investors, so you need a valid LeXcheX credential before you can
-invest in one. The cyberRAISE public-rounds list and your
+invest in one. The cyberRaise public-rounds list and your
 [profile](profile.md) both show your accreditation status and link here.
 Once you hold a credential, every round that requires it checks it
 automatically.
@@ -47,7 +47,7 @@ annual income through a Plaid bank connection instead of wallet assets.
 
 ## Other routes to accreditation
 
-As the cyberRAISE public-rounds list explains, an investor can also qualify
+As the cyberRaise public-rounds list explains, an investor can also qualify
 by **investing above a threshold** (around \$200k for an individual, \$1M
 for an entity) or through **manual verification** by a MetaLeX attorney
 outside the app. Which route fits depends on your circumstances.

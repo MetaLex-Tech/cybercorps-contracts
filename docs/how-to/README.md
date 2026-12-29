@@ -37,7 +37,7 @@ that the task guides start from.
 1. [Incorporate a cyberCORP](incorporate-a-cybercorp.md) deploys a company
    and its contract suite, creates a LET contract for its common stock, and
    issues the founder's first LET.
-2. [Run a cyberRAISE round](run-a-cyberraise-round.md) creates a SAFE round,
+2. [Run a cyberRaise round](run-a-cyberraise-round.md) creates a SAFE round,
    takes an investor's Expression of Interest, allocates it and closes the
    round.
 
@@ -76,15 +76,15 @@ design behind it in [How cyberCORPs works](../explanation/README.md).
 | Product | What it does onchain | Contracts | Guides |
 |---|---|---|---|
 | cyberCORPs app | Forms and administers a company: officers, LET contracts, issuance, scrip and transfer controls | `CyberCorpFactory`, `CyberCorp`, `BorgAuth`, [`IssuanceManager`](../reference/contracts/IssuanceManager.md), [`LedgerEntryToken`](../reference/contracts/LedgerEntryToken.md), [`CyberScrip`](../reference/contracts/CyberScrip.md) | [Incorporate](incorporate-a-cybercorp.md), [Issue a LET](issue-a-let.md), [Roles](configure-roles.md), [Transfers](restrict-transfers.md), [Upgrade](upgrade-a-cybercorp.md) |
-| cyberRAISE | Primary fundraising rounds | [`RoundManager`](../reference/contracts/RoundManager.md), [`DealManager`](../reference/contracts/DealManager.md), [`LeXscroWLite`](../reference/contracts/LeXscroWLite.md) | [Run a cyberRAISE round](run-a-cyberraise-round.md) |
+| cyberRaise | Primary fundraising rounds | [`RoundManager`](../reference/contracts/RoundManager.md), [`DealManager`](../reference/contracts/DealManager.md), [`LeXscroWLite`](../reference/contracts/LeXscroWLite.md) | [Run a cyberRaise round](run-a-cyberraise-round.md) |
 | cyberTRADE | Settlement of negotiated secondary trades | [`DealManager`](../reference/contracts/DealManager.md), [`LeXscroWLite`](../reference/contracts/LeXscroWLite.md), [`IssuanceManager`](../reference/contracts/IssuanceManager.md), [`CyberScrip`](../reference/contracts/CyberScrip.md) | [Run a secondary trade](run-a-secondary-trade.md), [Scripify and settle](scripify-and-settle.md) |
 | cyberSign | Agreement templates and multi-party execution | [`CyberAgreementRegistry`](../reference/contracts/CyberAgreementRegistry.md) | [Sign a cyberAgreement](sign-a-cyberagreement.md) |
 | ACE | Token-community conversion into equity | [`PumpCorpFactory`](../reference/factories.md), [`ACESAFEExtension`](../reference/extensions.md) | [Deploy a PumpCorp for ACE](deploy-pumpcorp-ace.md) |
-| LiquiLeX | AMM liquidity for scrip | [`MetalexIssuerFeeHook`](../reference/hooks.md) on Uniswap v4, [`CyberScrip`](../reference/contracts/CyberScrip.md) | [Deploy a LiquiLeX pool](deploy-liquilex-pool.md) |
+| LiquiLeX (not available yet) | AMM liquidity for scrip | [`MetalexIssuerFeeHook`](../reference/hooks.md) on Uniswap v4, [`CyberScrip`](../reference/contracts/CyberScrip.md) | [Deploy a LiquiLeX pool](deploy-liquilex-pool.md) |
 | MetaDAO | Futarchy-governed Cayman SPC | [`MetaDAOFactory`](../reference/factories.md) | [Deploy a MetaDAO SPC](deploy-metadao-spc.md) |
 | LeXcheX | Soulbound accreditation and KYC/AML credentials | [`LexChex`, `LeXcheXBadge`, `LexChexMinter`](../reference/contracts/LexChex.md) | [Gate state transitions with conditions](gate-with-conditions.md) |
 
-### cyberRAISE
+### cyberRaise
 
 Issuers configure rounds with raise caps, ticket sizes, pricing, payment
 tokens (typically USDC), security types (SAFE, SAFT, SAFTE and equity
@@ -110,7 +110,8 @@ escrow and settles atomically, along one of two paths:
   Settlements pay the DealManager's secondary fee, which is set separately
   from the primary fee on rounds and deals.
 * **Scrip path.** Settlement in scrip, with conversion back into a LET
-  deferred until the holder asks for it. LiquiLeX pools run on this path.
+  deferred until the holder asks for it. LiquiLeX pools, which are not
+  available yet, would run on this path.
 
 ### cyberSign
 
@@ -127,11 +128,12 @@ Creator-bound registration and passport gates are covered in the
 
 ### LiquiLeX
 
-LiquiLeX pairs a company's scrip against a stablecoin in a Uniswap v4 pool
-whose `MetalexIssuerFeeHook` routes swap fees to MetaLeX and the issuer. A
-whitelisted pool lets only whitelisted addresses hold or move the scrip. An
-open pool enforces compliance when scrip converts back into a LET, optionally
-with a zkPassport check at the swap.
+LiquiLeX pairs a company's scrip against another token, such as a stablecoin,
+in a Uniswap v4 pool. The pool's `MetalexIssuerFeeHook` takes 1% of each swap
+and splits it equally between MetaLeX and the company. The pool itself checks
+no credential. The scrip's own transfer rules apply to each transfer, and the
+conversion conditions apply when scrip converts back into a LET. LiquiLeX
+pools are not available yet.
 
 ### LeXcheX
 
@@ -148,7 +150,7 @@ MetaLeX's reference front ends are in the
 | Product | Route | Source |
 |---|---|---|
 | cyberCORPs app | `/cybercorps` | [`apps/cybercorps-web/src/app/(frame-layout)/cybercorps`](https://github.com/MetaLex-Tech/metalex-webapp/tree/develop/apps/cybercorps-web/src/app/%28frame-layout%29/cybercorps) |
-| cyberRAISE | `/cyberraise` | [`apps/cybercorps-web/src/app/(frame-layout)/cyberraise`](https://github.com/MetaLex-Tech/metalex-webapp/tree/develop/apps/cybercorps-web/src/app/%28frame-layout%29/cyberraise) |
+| cyberRaise | `/cyberraise` | [`apps/cybercorps-web/src/app/(frame-layout)/cyberraise`](https://github.com/MetaLex-Tech/metalex-webapp/tree/develop/apps/cybercorps-web/src/app/%28frame-layout%29/cyberraise) |
 | ACE | `/ace`, with `/ace/bridge-to-solana` and `/ace/bridge-from-solana` | [`apps/cybercorps-web/src/app/ace`](https://github.com/MetaLex-Tech/metalex-webapp/tree/develop/apps/cybercorps-web/src/app/ace) |
 | cyberSign | `/cybersign` | [`apps/web/src/app/(frame-layout)/cybersign`](https://github.com/MetaLex-Tech/metalex-webapp/tree/develop/apps/web/src/app/%28frame-layout%29/cybersign) |
 | MetaDAO | `/metadao` | [`apps/cybercorps-web/src/app/(frame-layout)/metadao`](https://github.com/MetaLex-Tech/metalex-webapp/tree/develop/apps/cybercorps-web/src/app/%28frame-layout%29/metadao) |

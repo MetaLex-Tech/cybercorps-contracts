@@ -29,11 +29,11 @@ larger areas have their own guides: [the boardRoom](boardroom.md),
 [records, modeling and compliance tools](captable-tools.md),
 [grants](grants.md), the [Tokenization Hub](tokenization-hub.md) and
 [cyberSign](cybersign.md). Fundraising rounds are created and run in
-[cyberRAISE](cyberraise.md).
+[cyberRaise](cyberraise.md).
 
 Stakeholders join through invitation links from the cap table's
 **More → Invitations** panel. Claiming one attaches the stakeholder's wallet to
-their record and opens **My holdings**, where they see their own
+their record and opens **My Holdings**, where they see their own
 positions, Ledger Entry Tokens (LETs), documents and grants.
 [For holders](holders.md) covers that side of the app.
 
@@ -191,7 +191,7 @@ the dashboard, because the app never treats unreadable data as clear.
 
 A brand-new company, with no stakeholders or positions, also gets a
 grid of setup cards below the company name: **Start or manage a
-cyberRaise** (which opens [cyberRAISE](cyberraise.md)), **Open
+cyberRaise** (which opens [cyberRaise](cyberraise.md)), **Open
 Tokenization Hub**, **Manage your capTable**, **Enter the boardRoom** and
 **Prepare company Documents**. On smaller screens, where the sidebar is
 hidden, the grid adds cards for the Incorporation Hub, grants and
@@ -412,7 +412,7 @@ investors and anyone's contact details; and anything held offchain. A
 section that can't be read says so and shows nothing in its place.
 
 The launchpad formation pages, their formation summaries and a company's
-cyberRAISE round pages link here, and a shared link to a public company
+cyberRaise round pages link here, and a shared link to a public company
 page shows a preview image. Companies formed through the MetaDAO and Umia
 launchpads are also listed in a public directory at
 `cybercorps.metalex.tech/company` (see [Launchpads](launchpads.md)).
@@ -515,7 +515,7 @@ Closing a round early, refunds, rejections and recalls are not refused.
 {% endhint %}
 
 {% hint style="danger" %}
-**Turn off transfers, close FCFS rounds and clear recertification approvals before you upgrade.**
+**Turn off transfers, close first-come, first-served rounds and clear scrip conversion approvals before you upgrade.**
 After the LET contract beacon upgrade, each wallet that holds a
 pre-upgrade LET has a holder counter of zero until it is seeded. If a
 LET is minted or transferred to that wallet first, its counter stays
@@ -523,14 +523,14 @@ below its balance. The deployed contracts cannot correct this, because
 `initializeHolderCount` accepts only a zero counter.
 
 In this period the app refuses issuance, and it refuses a new
-recertification approval on a LET contract with pending migrations.
+approval to convert scrip on a LET contract with pending migrations.
 But two calls do not need the company:
 
 * A holder can call `convertScripToCert` on the Issuance Manager. With
-  a recertification approval on file, it mints a new LET to the
+  a scrip conversion approval on file, it mints a new LET to the
   holder's wallet.
 * An investor can call `submitEOI` on the Round Manager. In a
-  first-come, first-served (FCFS) round that has not ended, the round
+  first-come, first-served round that has not ended, the round
   allocates and mints a LET in the same call once the round opens.
 
 If the LET contract allows transfers, any holder can also transfer a
@@ -567,7 +567,7 @@ need the same preparation:
   holder transfers on for a LET contract with pending migrations. Transfers out of the Deal and
   Round Managers settle deals and allocations, and the contract allows
   them either way.
-* Clear every recertification approval on the company's LET
+* Clear every scrip conversion approval on the company's LET
   contracts. The contracts cannot list their approvals. So the Upgrade
   page takes them from the app's index, up to the last block the index
   processed, and from the Issuance Manager's
@@ -576,21 +576,22 @@ need the same preparation:
   button for each. The next wallet step shows
   **Revoke approvals first**, and the Safe batch cannot be proposed,
   until none is on file.
-* Close every FCFS round that has not ended, including a round that
-  has not started yet, with **Close round now** (`closeRoundNow`). The
+* Close every first-come, first-served round that has not ended,
+  including a round that has not started yet, with **Close round now** (`closeRoundNow`). The
   Upgrade page finds these rounds the same way, from the index and the
   Round Manager's `RoundCreated` events, and shows that button for
-  each. If an FCFS round that has not ended runs on a Round Manager the
-  company replaced, the page cannot check or close it there, and it
+  each. If a first-come, first-served round that has not ended runs on
+  a Round Manager the company replaced, the page cannot check or close it there, and it
   holds the upgrade: contact MetaLeX. The index records a Round Manager
   only when the factory deploys it. If the company uses a Round Manager
   that the index does not record, the page also holds the upgrade:
   contact MetaLeX. The page cannot find a round on a manager that the
   company set with `setRoundManager` and then replaced again. If you
-  did this, close every FCFS round on that manager before you upgrade.
+  did this, close every first-come, first-served round on that manager
+  before you upgrade.
   Both ways stay disabled until none is left. Closing sets the
   round's end time to the time of that block, and the round refuses an
-  EOI only after that time, so the page counts the round as open until
+  expression of interest only after that time, so the page counts the round as open until
   a later block. A round that restricts the reduction of its end time
   cannot be closed early. If you have one, wait until the round ends.
 * Settle or void every pending deal and secondary offer whose lots the

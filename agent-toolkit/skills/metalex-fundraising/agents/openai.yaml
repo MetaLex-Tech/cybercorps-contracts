@@ -1,0 +1,4 @@
+interface:
+  display_name: "MetaLeX Fundraising"
+  short_description: "Ticket or round comparison and missing evidence"
+  default_prompt: "Use $metalex-fundraising to review a fictional example and identify missing evidence."

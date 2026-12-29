@@ -109,7 +109,6 @@ contract RoundManagerFCFSForkTest is Test {
         RoundManager rm = RoundManager(rmAddr);
 
         // Allow RoundManager to transfer certs by setting it as the corp's dealManager
-        vm.prank(address(corpFactory));
         CyberCorp(corp).setDealManager(address(rm));
 
         MockPaymentToken usdc = new MockPaymentToken();
@@ -207,7 +206,6 @@ contract RoundManagerFCFSForkTest is Test {
         RoundManager rm = RoundManager(rmAddr);
 
         // Allow RoundManager to transfer certs by setting it as the corp's dealManager
-        vm.prank(address(corpFactory));
         CyberCorp(corp).setDealManager(address(rm));
 
         MockPaymentToken usdc = new MockPaymentToken();
@@ -369,7 +367,6 @@ contract RoundManagerFCFSForkTest is Test {
         RoundManager rm = RoundManager(rmAddr);
 
         // Allow RoundManager to transfer certs by setting it as the corp's dealManager
-        vm.prank(address(corpFactory));
         CyberCorp(corp).setDealManager(address(rm));
 
         MockPaymentToken usdc = new MockPaymentToken();
@@ -598,7 +595,6 @@ contract RoundManagerFCFSForkTest is Test {
         RoundManager rmPub = RoundManager(rmAddrPub);
 
         // Allow RoundManager to transfer certs
-        vm.prank(address(corpFactory));
         CyberCorp(corpPub).setDealManager(address(rmPub));
         _addOfficer(corpPub, me, officerEOA);
 
@@ -856,6 +852,11 @@ contract RoundManagerFCFSForkTest is Test {
         IssuanceManagerFactory(cyberCorpFactory.issuanceManagerFactory()).upgradeToAndCall(address(new IssuanceManagerFactory()), "");
         DealManagerFactory(cyberCorpFactory.dealManagerFactory()).upgradeToAndCall(address(new DealManagerFactory()), "");
         vm.stopPrank();
+        // The new registry checks the officer's signature, so the company must get the RoundManager that
+        // passes it. Deploy the implementation before the prank, or the CREATE consumes it.
+        address newRoundManagerImpl = address(new RoundManager());
+        vm.prank(net.metalexSafe);
+        roundManagerFactory.setRefImplementation(newRoundManagerImpl);
 
         bytes32 templateId = bytes32(uint256(5535));
         _createFcfsTemplate(registry, net.metalexSafe, templateId);

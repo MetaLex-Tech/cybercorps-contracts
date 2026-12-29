@@ -17,7 +17,7 @@ on its own.
 * **`DEPLOY_VERSION`:** `"5"`; the scrip of a company that has not
   upgraded reports `"4"` or lower
 
-The IssuanceManager drives scripification and de-scripification, so `mint`
+The IssuanceManager drives scripification and conversion back into a LET, so `mint`
 and `burnFrom` are `onlyIssuanceManager`. The compliance controls other
 than force burn are `onlyIssuanceManagerOrAdmin`, so a cyberCORP admin
 (BorgAuth level 98 or above) calls them on the scrip directly.

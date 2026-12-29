@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "server": "https://docs.metalex.tech/~gitbook/mcp",
+  "publicReadTools": ["searchDocumentation", "getPage"],
+  "excludedTools": ["askQuestion", "sendFeedback"],
+  "privateAccess": false,
+  "canExecute": false,
+  "workflows": {
+    "formation": {
+      "source": "https://docs.metalex.tech/using-the-apps/formation",
+      "query": "Form a company",
+      "requires": ["jurisdiction", "entity type", "new or existing entity"],
+      "output": "Formation evidence checklist",
+      "stop": "Payment without a filed certificate cannot confirm incorporation."
+    },
+    "fundraising": {
+      "source": "https://docs.metalex.tech/using-the-apps/cyberraise",
+      "query": "ticket by ticket",
+      "requires": ["instrument", "terms per investor", "payment asset", "network"],
+      "output": "Ticket or round comparison and missing evidence",
+      "stop": "Confirm USDC support on the specific offer. A SAFE payment alone does not issue shares."
+    },
+    "cap-table": {
+      "source": "https://docs.metalex.tech/using-the-apps/company/captable",
+      "query": "import Carta",
+      "requires": ["as-of date", "holder", "class", "quantity", "source records"],
+      "output": "Reconciliation by position",
+      "stop": "An equal total cannot verify classes, dates or approvals."
+    },
+    "governance": {
+      "source": "https://docs.metalex.tech/using-the-apps/company/boardroom",
+      "query": "board consent",
+      "requires": ["proposed action", "governing documents", "approving bodies"],
+      "output": "Approval checklist by body",
+      "stop": "Flag missing authority or an ambiguous threshold for human review."
+    },
+    "tokenization": {
+      "source": "https://docs.metalex.tech/using-the-apps/company/captable",
+      "query": "tokenize part of a position",
+      "requires": ["company version", "position eligibility", "class", "untokenized balance"],
+      "output": "Before and after quantities for the same position",
+      "stop": "Do not assume that partial tokenization is supported or that tokens determine legal ownership."
+    }
+  },
+  "authorization": {
+    "source": "https://docs.metalex.tech/using-the-apps/agentic-transactions",
+    "requires": ["separate authorized app access", "supported action", "human review of the exact revision"],
+    "availability": "Check the target app and company. Public documentation cannot confirm runtime availability."
+  }
+}

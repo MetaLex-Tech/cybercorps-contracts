@@ -23,8 +23,8 @@ company and the securities it issues appear in every app once they exist.
 | App | Address | What you do there |
 |---|---|---|
 | [**cyberCORPs app**](company.md) | `cybercorps.metalex.tech` | Form a new LLC or C-Corp, or bring an existing company onchain. Run its cap table, board, grants and documents, and issue its securities from the **Tokenization Hub**. |
-| [**cyberRAISE**](cyberraise.md) | `cyberraise.metalex.tech` | Create and run fundraising rounds, and invest in them. |
-| [**ACE**](ace.md) | inside cyberRAISE | Raise from a token community with a SAFE priced in the community token. Links to `ace.metalex.tech` redirect to cyberRAISE. |
+| [**cyberRaise**](cyberraise.md) | `cyberraise.metalex.tech` | Create and run fundraising rounds, and invest in them. |
+| [**ACE**](ace.md) | inside cyberRaise | Raise from a token community with a SAFE priced in the community token. Links to `ace.metalex.tech` redirect to cyberRaise. |
 | [**cyberSign**](cybersign.md) | `app.metalex.tech/cybersign` | Propose, review, sign and countersign agreements. The cyberCORPs app's **cyberSign** sidebar item opens it. |
 | [**LeXcheX**](lexchex.md) | `lexchex.metalex.tech` | Prove accredited-investor status and hold the credential in your wallet. |
 | [**Profile**](profile.md) | `profile.metalex.tech` | Edit your MetaLeX identity, manage linked wallets, turn on notifications and delegate signing for a Safe. |
@@ -42,7 +42,7 @@ company and the securities it issues appear in every app once they exist.
 | [boardRoom](boardroom.md) | Manage officers and directors, governance documents and board consents. |
 | [Agentic transactions](agentic-transactions.md) | Review agent-prepared actions and authorize each supported step where enabled. |
 | [cyberSign](cybersign.md) | Propose and sign agreements, and find them in your Contract Library. |
-| [cyberRAISE](cyberraise.md) | Run a raise as an issuer, or invest in one. |
+| [cyberRaise](cyberraise.md) | Run a raise as an issuer, or invest in one. |
 | [ACE](ace.md) | Run or join a token-community raise, and bridge tokens between Solana and Base. |
 | [For holders](holders.md) | See what you hold, transfer it, and convert between LETs and scrip. |
 | [Profile](profile.md) | Set up your identity, link wallets and delegate signing. |
@@ -125,7 +125,7 @@ after a wallet reports a successful transaction.
 * **Issuing and managing securities** by hand in the Tokenization Hub is
   free apart from gas.
 * **Signing with cyberSign** is free apart from gas.
-* **cyberRAISE** charges the issuer **0.3% of the funds it claims** from a
+* **cyberRaise** charges the issuer **0.3% of the funds it claims** from a
   round. Investors pay nothing, and rejected bids are never charged.
 * **Launchpad formation** costs the founder nothing: MetaLeX submits the
   transaction and pays its gas.
@@ -149,7 +149,7 @@ override (see [Upgrades and control](../explanation/upgrades-and-control.md)).
 * The **securities ledger** is the company's legally definitive record.
   The company's governing documents, such as its bylaws, decide which
   record that is; tokenizing a class does not decide it.
-* An **EOI** (expression of interest) is an investor's signed offer to
+* An **expression of interest** (EOI) is an investor's signed offer to
   invest in a round.
 
 The [Glossary](../reference/glossary.md) defines the rest.

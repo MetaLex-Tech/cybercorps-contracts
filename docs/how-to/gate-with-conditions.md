@@ -34,7 +34,7 @@ Pass conditions as an `address[]` (or `ICondition[]`) to the call that
 creates the gated thing. Secondary trades are the exception: the
 DealManager keeps their conditions as standing lists.
 
-### Scripification and de-scripification
+### Scripification and conversion back into a LET
 
 Set both lists when you deploy the scrip:
 

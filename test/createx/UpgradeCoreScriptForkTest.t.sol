@@ -26,7 +26,7 @@ contract UpgradeCoreScriptForkTest is Test {
         // Run 1: the deployer holds no role on mainnet, so every upgrade and setter goes to the Safe.
         // The certificate builders are not here. `DeployBuildersScriptForkTest` covers their one call.
         GnosisTransaction[] memory safeTxs = (new UpgradeCoreScript()).runWithArgs(block.chainid, deployerKey);
-        assertEq(safeTxs.length, 15);
+        assertEq(safeTxs.length, 16);
         for (uint256 i = 0; i < safeTxs.length; i++) {
             vm.prank(safe);
             (bool success,) = safeTxs[i].to.call(safeTxs[i].data);
@@ -43,6 +43,12 @@ contract UpgradeCoreScriptForkTest is Test {
         assertEq(config.domain, "app.metalex.tech");
         assertEq(config.scope, DeploymentConstants.ZKPASSPORT_SCOPE);
         assertFalse(config.devMode);
+
+        // The batch allows Umia's deployed factory to use the registry's legacy escrow call.
+        assertTrue(
+            CyberAgreementRegistry(DeploymentConstants.coreV2(block.chainid).cyberAgreementRegistry)
+                .isLegacyEscrowFinalizer(DeploymentConstants.umia(block.chainid).parentCoFactory)
+        );
 
         // Run 2: every implementation and parameter is unchanged, so the deployer sends nothing
         // and the Safe has nothing to sign.

@@ -24,7 +24,9 @@ import {console2} from "forge-std/Script.sol";
 /// @notice Upgrades the MetaLeX-owned core singletons and the implementations that their factories use.
 ///         It also sets two new settings:
 ///         - the secondary-trade fee ratio, which the upgraded DealManagerFactory starts at zero;
-///         - the ZKPassport config of CyberAgreementRegistry, which checks the passport proofs of signers.
+///         - the ZKPassport config of CyberAgreementRegistry, which checks the passport proofs of signers;
+///         - the partner factories that may use the registry's legacy escrow call, so that MetaDAO's and Umia's
+///           deployed factories keep working after the registry upgrade.
 /// @dev All core singletons exist, so this script deploys only implementations.
 ///      The certificate renderers are not here. `DeployBuildersScript` upgrades them in one call.
 ///      For each singleton: deploy a new implementation when the code changed, then upgrade the proxy
@@ -153,14 +155,32 @@ contract UpgradeCoreScript is DeploymentScript {
         return safeTxs;
     }
 
-    /// @notice Upgrades CyberAgreementRegistry, then sets its ZKPassport config.
-    /// @dev The config call goes after the upgrade, because only the new implementation has the setter. Both use
-    ///      the same auth, so both go to the deployer or both go to the Safe, in this order.
+    /// @notice Upgrades CyberAgreementRegistry, then sets its ZKPassport config and its legacy escrow finalizers.
+    /// @dev The settings go after the upgrade, because only the new implementation has their setters. All use
+    ///      the same auth, so all go to the deployer or all go to the Safe, in this order.
     function upgradeCyberAgreementRegistry(uint256 chainId, DeploymentConstants.CoreDeployment memory core) internal {
         upgradeProxy(
             core.auth, core.cyberAgreementRegistry, "CyberAgreementRegistry", type(CyberAgreementRegistry).creationCode
         );
         setZKPassportConfig(chainId, core);
+        allowLegacyEscrowFinalizers(chainId, core);
+    }
+
+    /// @notice Allows each partner factory to use the registry's legacy escrow call.
+    /// @dev The calls go after the upgrade, because only the new implementation has the setter. When the Safe
+    ///      must sign the upgrade, the calls go into the same batch, so the factories never stop working.
+    function allowLegacyEscrowFinalizers(uint256 chainId, DeploymentConstants.CoreDeployment memory core) internal {
+        address[] memory finalizers = DeploymentConstants.legacyEscrowFinalizers(chainId);
+        for (uint256 i = 0; i < finalizers.length; i++) {
+            setParamIfDifferent(
+                core.auth,
+                core.cyberAgreementRegistry,
+                abi.encodeCall(CyberAgreementRegistry.isLegacyEscrowFinalizer, (finalizers[i])),
+                abi.encode(true),
+                abi.encodeCall(CyberAgreementRegistry.setLegacyEscrowFinalizer, (finalizers[i], true)),
+                string.concat("CyberAgreementRegistry legacy escrow finalizer ", vm.toString(finalizers[i]))
+            );
+        }
     }
 
     /// @notice Sets the config that the registry uses to check ZKPassport proofs. It applies to all agreements
