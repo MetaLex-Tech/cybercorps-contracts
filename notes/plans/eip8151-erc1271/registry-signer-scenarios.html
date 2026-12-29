@@ -196,7 +196,7 @@ ol.find b{display:block}
 <li><b>No check for undeployed accounts.</b>Before and after PR: the registry has no ERC-6492. A smart account must exist on chain before it signs. It also needs code to call <code>setDelegation</code>, because the call uses <code>msg.sender</code>.</li>
 <li><b>ERC-1271 is read once.</b>After PR: the registry stores <code>signedAt</code> at signing time. If the account later stops approving the signature, the recorded signature stays. RoundManager's escrowed signature is different: it is checked again later, so it needs <code>renewEscrowedSignature</code>.</li>
 </ol>
-<p class="mut" style="font-size:14px">Related audit responses: Hexens MTLX1-24 (legacy escrow call, Acknowledged; an allowlisted finalizer records with no signature), MTLX1-26 (EscrowedSignatureData binding, Fixed; renewal signs the same struct). The PR does not change either response.</p>
+<p class="mut" style="font-size:14px">Related audit responses: Hexens MTLX1-24 (legacy escrow call, Acknowledged; an allowlisted finalizer records with no signature), MTLX1-26 (round authorization reused through a weaker factory, Fixed; the fix is the officer's metadata signature, and the PR changes only how it is checked). The PR does not change either response.</p>
 </div></section>
 
 <script>
