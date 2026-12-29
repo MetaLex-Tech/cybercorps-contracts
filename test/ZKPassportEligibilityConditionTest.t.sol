@@ -776,20 +776,90 @@ contract ZKPassportEligibilityConditionTest is Test {
         vm.prank(investor1);
         cond.submitProof(pRenew);
         assertEq(cond.proofExpiry(investor1), t0 + 12 days);
-        assertEq(cond.uniqueIdentifierExpiry(passportA), t0 + 12 days);
+        assertEq(cond.uniqueIdentifierExpiry(passportA), t0 + 2 days + MAX_VALIDITY);
 
-        // After expiry, investor1 is no longer eligible and passportA can bind to investor2.
+        // After proofExpiry lapses (but before the full maxValidityPeriod lock expires), investor1 is no
+        // longer eligible, yet passportA stays locked to investor1 and investor1 cannot swap to passportB.
         vm.warp(t0 + 12 days + 1);
         assertFalse(cond.isEligible(address(manager1), investor1));
 
-        ProofVerificationParams memory pRebind = _buildParams(
+        ProofVerificationParams memory pEarlyRebind = _buildParams(
             investor2, DOMAIN, scope, block.chainid, t0 + 12 days + 1, 7 days, false, NullifierType.NON_SALTED_NULLIFIER
+        );
+        vm.prank(investor2);
+        vm.expectRevert(ZKPassportEligibilityCondition.ProofAlreadyUsed.selector);
+        cond.submitProof(pEarlyRebind);
+
+        verifier.setUniqueId(passportB);
+        ProofVerificationParams memory pEarlySwap = _buildParams(
+            investor1, DOMAIN, scope, block.chainid, t0 + 12 days + 1, 7 days, false, NullifierType.NON_SALTED_NULLIFIER
+        );
+        vm.prank(investor1);
+        vm.expectRevert(ZKPassportEligibilityCondition.WalletAlreadyBound.selector);
+        cond.submitProof(pEarlySwap);
+
+        // After the full maxValidityPeriod lock expires, passportA can bind to investor2.
+        verifier.setUniqueId(passportA);
+        uint256 afterLock = t0 + 2 days + MAX_VALIDITY + 1;
+        vm.warp(afterLock);
+        ProofVerificationParams memory pRebind = _buildParams(
+            investor2, DOMAIN, scope, block.chainid, afterLock, 7 days, false, NullifierType.NON_SALTED_NULLIFIER
         );
         vm.prank(investor2);
         cond.submitProof(pRebind);
         assertFalse(cond.isEligible(address(manager1), investor1));
         assertTrue(cond.isEligible(address(manager1), investor2));
         assertEq(cond.walletOfIdentifier(passportA), investor2);
+    }
+
+    function test_ShortValidityPeriodCannotBypassOnePassportOneWallet() public {
+        ZKPassportEligibilityCondition cond =
+            ZKPassportEligibilityCondition(factory.deployCondition(_allowRules(_arr1("USA"), 18, false), bytes32(0)));
+        string memory scope = cond.expectedScope();
+        bytes32 passportA = keccak256("passport-short-A");
+        bytes32 passportB = keccak256("passport-short-B");
+        verifier.setUniqueId(passportA);
+
+        uint256 t0 = 1_760_000_000;
+        // Attacker submits a 1-second proof on wallet 1 hoping to reuse the passport on wallet 2 after 2 seconds.
+        ProofVerificationParams memory pShort = _buildParams(
+            investor1, DOMAIN, scope, block.chainid, t0, 1, false, NullifierType.NON_SALTED_NULLIFIER
+        );
+        vm.prank(investor1);
+        cond.submitProof(pShort);
+        assertTrue(cond.isEligible(address(manager1), investor1));
+        assertEq(cond.proofExpiry(investor1), t0 + 1);
+        assertEq(cond.uniqueIdentifierExpiry(passportA), t0 + MAX_VALIDITY);
+
+        // 2 seconds later, wallet 1's proof expired, but passportA must remain locked for maxValidityPeriod.
+        vm.warp(t0 + 2);
+        assertFalse(cond.isEligible(address(manager1), investor1));
+
+        ProofVerificationParams memory pWallet2 = _buildParams(
+            investor2, DOMAIN, scope, block.chainid, t0 + 2, 1 days, false, NullifierType.NON_SALTED_NULLIFIER
+        );
+        vm.prank(investor2);
+        vm.expectRevert(ZKPassportEligibilityCondition.ProofAlreadyUsed.selector);
+        cond.submitProof(pWallet2);
+
+        // Wallet 1 also cannot switch to a second passport during the lock window.
+        verifier.setUniqueId(passportB);
+        ProofVerificationParams memory pSwap = _buildParams(
+            investor1, DOMAIN, scope, block.chainid, t0 + 2, 1 days, false, NullifierType.NON_SALTED_NULLIFIER
+        );
+        vm.prank(investor1);
+        vm.expectRevert(ZKPassportEligibilityCondition.WalletAlreadyBound.selector);
+        cond.submitProof(pSwap);
+
+        // Wallet 1 can still renew with the same passportA.
+        verifier.setUniqueId(passportA);
+        ProofVerificationParams memory pRenew = _buildParams(
+            investor1, DOMAIN, scope, block.chainid, t0 + 2, 7 days, false, NullifierType.NON_SALTED_NULLIFIER
+        );
+        vm.prank(investor1);
+        cond.submitProof(pRenew);
+        assertTrue(cond.isEligible(address(manager1), investor1));
+        assertEq(cond.proofExpiry(investor1), t0 + 2 + 7 days);
     }
 
     function test_ProofExpiryAndMaxValidityBounds() public {
@@ -919,8 +989,28 @@ contract ZKPassportEligibilityConditionTest is Test {
         cond.updateMaxValidityPeriod(0);
 
         vm.prank(admin);
+        vm.expectRevert(ZKPassportEligibilityCondition.InvalidMaxValidityPeriod.selector);
+        cond.updateMaxValidityPeriod(365 days + 1);
+
+        vm.prank(admin);
         cond.updateMaxValidityPeriod(14 days);
         assertEq(cond.maxValidityPeriod(), 14 days);
+    }
+
+    function test_FactoryRejectsInvalidVerifierAndExcessiveMaxValidity() public {
+        vm.expectRevert(ZKPassportEligibilityConditionFactory.InvalidVerifier.selector);
+        factory.setVerifier(address(0));
+
+        vm.expectRevert(ZKPassportEligibilityConditionFactory.InvalidVerifier.selector);
+        factory.setVerifier(address(0x123456));
+
+        vm.prank(admin);
+        vm.expectRevert(ZKPassportEligibilityConditionFactory.InvalidMaxValidityPeriod.selector);
+        factory.setDefaultMaxValidityPeriod(365 days + 1);
+
+        MockEligibilityVerifier replacement = new MockEligibilityVerifier();
+        factory.setVerifier(address(replacement));
+        assertEq(factory.verifier(), address(replacement));
     }
 
     function test_FactoryDomainChangeProducesDistinctDeterministicAddress() public {

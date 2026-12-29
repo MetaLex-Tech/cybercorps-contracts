@@ -32,12 +32,12 @@
   - `ZKPassportRootVerifier` (`0x1D000001000EFD9a6371f4d90bB8920D5431c0D8`, 4,951 bytes) is live on Ethereum (`1`), Base (`8453`), and Sepolia (`11155111`); NOT deployed on Arbitrum (`42161`, 0 bytes) or Base Sepolia (`84532`, 0 bytes).
   - Live `v0.21.0` (`0x00000015...`) `VerifierHelper` (11,079 bytes on all three chains: Ethereum `0x1E878E61D565F4c40FC40235D4c4A5FC66Afab2D`, Base `0xCFC06f8447C4acaB2c855Cf3b73873c5e029921B`, Sepolia `0xe8AE97eF2fFF59597D1B6882286754FEC200F3a9`) exposes all 8 selectors (`isNationalityIn`, `isNationalityOut`, `isAgeAboveOrEqual`, `getNullifierType`, `enforceSanctionsRoot`, `verifyScopes`, `getBoundData`, `getProofTimestamp`). Older `v0.16.0`–`v0.20.0` helpers omit `getNullifierType` and revert cleanly.
   - Core `BorgAuth` (`0x033012a1eDA6e2E00D12CD37c5b63B9440ef5E01`, 2,188 bytes) grants MetaLeX Safe (`0x68Ab3F79622cBe74C9683aA54D7E1BBdCAE8003C`) role `200` (`>= OWNER_ROLE`) on Ethereum, Base, and Sepolia.
-- **Simulated deterministic CREATE2 addresses (simulation only — NOT deployed):**
-  - `ZKPassportEligibilityCondition` impl (Ethereum, Base, Sepolia): `0x5bF1ad7463e5461201b59ff94Fb96D321217e4EC`
-  - `ZKPassportEligibilityConditionFactory` impl (Ethereum, Base, Sepolia): `0xB648cFf98f3e351541D50E4EC5DF37e8c88B53D0`
-  - `ZKPassportEligibilityConditionFactory` proxy (Ethereum & Base, `devModeAllowed = false`, `cyberraise.metalex.tech`): `0x21Cc247B450e315d8399044Fce2218DA278e25FD`
-  - `ZKPassportEligibilityConditionFactory` proxy (Sepolia, `devModeAllowed = true`, `staging.cyberraise.metalex.tech`): `0x79422cdACcb294F5d05D71207a1F16EEc9D07D8c`
-  - Sample Sepolia condition (`GBR`/`USA`, `18+`, `sanctions = false`): `0x83C6688ac48F4c4B48BfEa43463f7977be728a14`
+- **Simulated deterministic CREATE2 addresses (simulation only — NOT deployed; updated 2026-12-29 after merge with `develop` and review hardening):**
+  - `ZKPassportEligibilityCondition` impl (Ethereum, Base, Sepolia): `0xD961443E852A4a39f146cF7d37Bf9778A3126b20`
+  - `ZKPassportEligibilityConditionFactory` impl (Ethereum, Base, Sepolia): `0xe2042481860fbb7e768Dc6a050c9284dECc4508e`
+  - `ZKPassportEligibilityConditionFactory` proxy (Ethereum & Base, `devModeAllowed = false`, `cyberraise.metalex.tech`): `0x2a4684F9afe2759933972EFDCfcda5d218Ba7Ef5`
+  - `ZKPassportEligibilityConditionFactory` proxy (Sepolia, `devModeAllowed = true`, `staging.cyberraise.metalex.tech`): `0x58E4bB0318aFF80DCE535c2066D546122b0Ecf28`
+  - Sample Sepolia condition (`GBR`/`USA`, `18+`, `sanctions = false`): `0x14F8a6527e9B76FbdeC5e69555Aa4F9aBDC25c95`
 - **Related past audit findings:**
   - **Hexens MTLX1-33 (Medium, Acknowledged on `NonUSNationalityCondition`):** Closed by gating `serviceConfig.devMode` on immutable `devModeAllowed` and enforcing `NON_SALTED_NULLIFIER` (plus `NON_SALTED_MOCK_NULLIFIER` only when `devModeAllowed == true`).
   - **Hexens MTLX1-29 (Low, Acknowledged on `NonUSNationalityCondition`):** Closed by making rules, domain, scope, and `devModeAllowed` immutable per condition proxy.
@@ -57,6 +57,14 @@
 - **Codex Code Review (PR #222):** Completed on `9a97bec` with 0 findings; will re-run after pushing `63ad1c15` + this record. Security review (`@codex security review`) can be triggered on PR #222 if desired.
 - **Live ZKPassport mobile-app proof:** Requires broadcasting the Sepolia factory with the owner's signer and submitting one `v0.21.0` mock-passport proof from the ZKPassport app against the sample condition.
 - **Deployment / webapp integration:** Not executed by this session.
+
+## Review hardening (2026-12-29)
+
+Merged `origin/develop` (`cc92f604`, including PR #215) into `feat/zkpassport-eligibility-condition` and applied pre-merge review fixes:
+
+- **One-passport-one-wallet short-validity fix:** Locked `uniqueIdentifierExpiry[uniqueIdentifier]` for at least `block.timestamp + maxValidityPeriod` regardless of caller-supplied `validityPeriodInSeconds`, and prevented a wallet from swapping to a second passport while its bound identifier remains locked (`test_ShortValidityPeriodCannotBypassOnePassportOneWallet`).
+- **Verifier & validity-cap hardening:** Required `verifier.code.length > 0` in `ZKPassportEligibilityCondition.initialize`, `ZKPassportEligibilityConditionFactory.initialize`, and `setVerifier`, and capped `maxValidityPeriod` at `MAX_MAX_VALIDITY_PERIOD = 365 days` (`test_FactoryRejectsInvalidVerifierAndExcessiveMaxValidity`).
+- **Browser deploy page drift guard:** Regenerated `script/browser/deploy-zkpassport-eligibility-condition.html` from the current build and added `test/DeployZKPassportEligibilityConditionPageTest.t.sol` to fail CI if the embedded creation bytecodes or predicted CREATE2 addresses ever diverge from the compiled contracts and `DeployZKPassportEligibilityConditionScript`.
 
 ## Next action and handoff
 

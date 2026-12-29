@@ -61,6 +61,7 @@ contract ZKPassportEligibilityCondition is BaseCondition, BorgAuthACL, IZKPasspo
     address public constant DEFAULT_ZKPASSPORT_VERIFIER = 0x1D000001000EFD9a6371f4d90bB8920D5431c0D8;
     uint8 public constant MAX_MINIMUM_AGE = 99;
     uint256 public constant MAX_COUNTRIES = 250;
+    uint256 public constant MAX_MAX_VALIDITY_PERIOD = 365 days;
 
     IZKPassportVerifier public verifier;
     string public expectedDomain;
@@ -100,10 +101,12 @@ contract ZKPassportEligibilityCondition is BaseCondition, BorgAuthACL, IZKPasspo
 
         if (bytes(_expectedDomain).length == 0) revert InvalidDomain();
         if (bytes(_expectedScope).length == 0) revert InvalidScope();
-        if (_maxValidityPeriod == 0) revert InvalidMaxValidityPeriod();
+        if (_maxValidityPeriod == 0 || _maxValidityPeriod > MAX_MAX_VALIDITY_PERIOD) {
+            revert InvalidMaxValidityPeriod();
+        }
 
         address resolvedVerifier = _verifier == address(0) ? DEFAULT_ZKPASSPORT_VERIFIER : _verifier;
-        if (resolvedVerifier == address(0)) revert InvalidVerifier();
+        if (resolvedVerifier == address(0) || resolvedVerifier.code.length == 0) revert InvalidVerifier();
 
         _validateRules(_rules);
 
@@ -123,7 +126,9 @@ contract ZKPassportEligibilityCondition is BaseCondition, BorgAuthACL, IZKPasspo
 
     /// @notice Update the maximum accepted proof validity period for future submissions.
     function updateMaxValidityPeriod(uint256 _maxValidityPeriod) external onlyAdmin {
-        if (_maxValidityPeriod == 0) revert InvalidMaxValidityPeriod();
+        if (_maxValidityPeriod == 0 || _maxValidityPeriod > MAX_MAX_VALIDITY_PERIOD) {
+            revert InvalidMaxValidityPeriod();
+        }
         maxValidityPeriod = _maxValidityPeriod;
         emit MaxValidityPeriodUpdated(_maxValidityPeriod);
     }
@@ -188,7 +193,10 @@ contract ZKPassportEligibilityCondition is BaseCondition, BorgAuthACL, IZKPasspo
             helper.enforceSanctionsRoot(proofTimestamp, false, params.committedInputs);
         }
 
-        // Enforce one-passport-one-wallet while allowing the same wallet to renew its own proof.
+        // Enforce one-passport-one-wallet for the full maxValidityPeriod lock window while allowing
+        // the same wallet to renew its own proof. Locking uniqueIdentifierExpiry to maxValidityPeriod
+        // (rather than the caller-chosen validityPeriod) prevents a short validityPeriod (e.g. 1s)
+        // from letting one passport qualify multiple wallets in rapid succession.
         if (
             uniqueIdentifierExpiry[uniqueIdentifier] != 0 && uniqueIdentifierExpiry[uniqueIdentifier] >= block.timestamp
                 && walletOfIdentifier[uniqueIdentifier] != msg.sender
@@ -198,19 +206,35 @@ contract ZKPassportEligibilityCondition is BaseCondition, BorgAuthACL, IZKPasspo
 
         bytes32 existingIdentifier = identifierOfWallet[msg.sender];
         if (
-            existingIdentifier != bytes32(0) && existingIdentifier != uniqueIdentifier && proofExpiry[msg.sender] != 0
-                && proofExpiry[msg.sender] >= block.timestamp
+            existingIdentifier != bytes32(0) && existingIdentifier != uniqueIdentifier
+                && (
+                    (proofExpiry[msg.sender] != 0 && proofExpiry[msg.sender] >= block.timestamp)
+                        || (
+                            uniqueIdentifierExpiry[existingIdentifier] != 0
+                                && uniqueIdentifierExpiry[existingIdentifier] >= block.timestamp
+                                && walletOfIdentifier[existingIdentifier] == msg.sender
+                        )
+                )
         ) {
             revert WalletAlreadyBound();
         }
 
-        uint256 newExpiry = expiresAt > proofExpiry[msg.sender] ? expiresAt : proofExpiry[msg.sender];
+        uint256 newProofExpiry = expiresAt > proofExpiry[msg.sender] ? expiresAt : proofExpiry[msg.sender];
+        uint256 bindingLockExpiry = block.timestamp + maxValidityPeriod;
+        uint256 newIdentifierExpiry =
+            bindingLockExpiry > uniqueIdentifierExpiry[uniqueIdentifier]
+                ? bindingLockExpiry
+                : uniqueIdentifierExpiry[uniqueIdentifier];
+        if (newProofExpiry > newIdentifierExpiry) {
+            newIdentifierExpiry = newProofExpiry;
+        }
+
         walletOfIdentifier[uniqueIdentifier] = msg.sender;
         identifierOfWallet[msg.sender] = uniqueIdentifier;
-        proofExpiry[msg.sender] = newExpiry;
-        uniqueIdentifierExpiry[uniqueIdentifier] = newExpiry;
+        proofExpiry[msg.sender] = newProofExpiry;
+        uniqueIdentifierExpiry[uniqueIdentifier] = newIdentifierExpiry;
 
-        emit ProofSubmitted(msg.sender, uniqueIdentifier, newExpiry);
+        emit ProofSubmitted(msg.sender, uniqueIdentifier, newProofExpiry);
     }
 
     /// @notice Allow the owner of a RoundManager or DealManager to override eligibility for a specific investor.

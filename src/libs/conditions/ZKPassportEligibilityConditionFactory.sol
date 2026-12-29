@@ -33,6 +33,7 @@ contract ZKPassportEligibilityConditionFactory is UUPSUpgradeable, BorgAuthACL, 
     string public constant DEPLOY_VERSION = "1.0";
     string public constant SCOPE_PREFIX = "metalex-eligibility-v1:";
     address public constant DEFAULT_ZKPASSPORT_VERIFIER = 0x1D000001000EFD9a6371f4d90bB8920D5431c0D8;
+    uint256 public constant MAX_MAX_VALIDITY_PERIOD = 365 days;
 
     address private _implementation;
     address public verifier;
@@ -64,10 +65,12 @@ contract ZKPassportEligibilityConditionFactory is UUPSUpgradeable, BorgAuthACL, 
             revert InvalidImplementation();
         }
         if (bytes(_expectedDomain).length == 0) revert InvalidDomain();
-        if (_defaultMaxValidityPeriod == 0) revert InvalidMaxValidityPeriod();
+        if (_defaultMaxValidityPeriod == 0 || _defaultMaxValidityPeriod > MAX_MAX_VALIDITY_PERIOD) {
+            revert InvalidMaxValidityPeriod();
+        }
 
         address resolvedVerifier = _verifier == address(0) ? DEFAULT_ZKPASSPORT_VERIFIER : _verifier;
-        if (resolvedVerifier == address(0)) revert InvalidVerifier();
+        if (resolvedVerifier == address(0) || resolvedVerifier.code.length == 0) revert InvalidVerifier();
 
         _implementation = _initialImplementation;
         expectedDomain = _expectedDomain;
@@ -98,7 +101,9 @@ contract ZKPassportEligibilityConditionFactory is UUPSUpgradeable, BorgAuthACL, 
 
     /// @notice Update default proof max validity period for newly deployed condition instances.
     function setDefaultMaxValidityPeriod(uint256 _maxValidityPeriod) external onlyAdmin {
-        if (_maxValidityPeriod == 0) revert InvalidMaxValidityPeriod();
+        if (_maxValidityPeriod == 0 || _maxValidityPeriod > MAX_MAX_VALIDITY_PERIOD) {
+            revert InvalidMaxValidityPeriod();
+        }
         defaultMaxValidityPeriod = _maxValidityPeriod;
         emit DefaultMaxValidityPeriodUpdated(_maxValidityPeriod);
     }
@@ -112,7 +117,7 @@ contract ZKPassportEligibilityConditionFactory is UUPSUpgradeable, BorgAuthACL, 
 
     /// @notice Update verifier address for newly deployed condition instances.
     function setVerifier(address _verifier) external onlyOwner {
-        if (_verifier == address(0)) revert InvalidVerifier();
+        if (_verifier == address(0) || _verifier.code.length == 0) revert InvalidVerifier();
         verifier = _verifier;
         emit VerifierUpdated(_verifier);
     }
