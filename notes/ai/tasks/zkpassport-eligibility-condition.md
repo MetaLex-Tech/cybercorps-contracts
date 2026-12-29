@@ -32,12 +32,12 @@
   - `ZKPassportRootVerifier` (`0x1D000001000EFD9a6371f4d90bB8920D5431c0D8`, 4,951 bytes) is live on Ethereum (`1`), Base (`8453`), and Sepolia (`11155111`); NOT deployed on Arbitrum (`42161`, 0 bytes) or Base Sepolia (`84532`, 0 bytes).
   - Live `v0.21.0` (`0x00000015...`) `VerifierHelper` (11,079 bytes on all three chains: Ethereum `0x1E878E61D565F4c40FC40235D4c4A5FC66Afab2D`, Base `0xCFC06f8447C4acaB2c855Cf3b73873c5e029921B`, Sepolia `0xe8AE97eF2fFF59597D1B6882286754FEC200F3a9`) exposes all 8 selectors (`isNationalityIn`, `isNationalityOut`, `isAgeAboveOrEqual`, `getNullifierType`, `enforceSanctionsRoot`, `verifyScopes`, `getBoundData`, `getProofTimestamp`). Older `v0.16.0`–`v0.20.0` helpers omit `getNullifierType` and revert cleanly.
   - Core `BorgAuth` (`0x033012a1eDA6e2E00D12CD37c5b63B9440ef5E01`, 2,188 bytes) grants MetaLeX Safe (`0x68Ab3F79622cBe74C9683aA54D7E1BBdCAE8003C`) role `200` (`>= OWNER_ROLE`) on Ethereum, Base, and Sepolia.
-- **Simulated deterministic CREATE2 addresses (simulation only — NOT deployed; updated 2026-12-29 after merge with `develop` and review hardening):**
-  - `ZKPassportEligibilityCondition` impl (Ethereum, Base, Sepolia): `0xD961443E852A4a39f146cF7d37Bf9778A3126b20`
-  - `ZKPassportEligibilityConditionFactory` impl (Ethereum, Base, Sepolia): `0xe2042481860fbb7e768Dc6a050c9284dECc4508e`
-  - `ZKPassportEligibilityConditionFactory` proxy (Ethereum & Base, `devModeAllowed = false`, `cyberraise.metalex.tech`): `0x2a4684F9afe2759933972EFDCfcda5d218Ba7Ef5`
-  - `ZKPassportEligibilityConditionFactory` proxy (Sepolia, `devModeAllowed = true`, `staging.cyberraise.metalex.tech`): `0x58E4bB0318aFF80DCE535c2066D546122b0Ecf28`
-  - Sample Sepolia condition (`GBR`/`USA`, `18+`, `sanctions = false`): `0x14F8a6527e9B76FbdeC5e69555Aa4F9aBDC25c95`
+- **Simulated deterministic CREATE2 addresses (simulation only — NOT deployed; browser deploy page canonical LF build, 2026-12-29):**
+  - `ZKPassportEligibilityCondition` impl (Ethereum, Base, Sepolia): `0xd09a1c54ba2582755e57962e48C60e639573B50c`
+  - `ZKPassportEligibilityConditionFactory` impl (Ethereum, Base, Sepolia): `0x4fC89c1eAb864314Cfc7e907D851A328c80b0580`
+  - `ZKPassportEligibilityConditionFactory` proxy (Ethereum & Base, `devModeAllowed = false`, `cyberraise.metalex.tech`): `0xF9106eC2420D4ac94432aE8ED7bFD7bc127451d4`
+  - `ZKPassportEligibilityConditionFactory` proxy (Sepolia, `devModeAllowed = true`, `staging.cyberraise.metalex.tech`): `0x1D9F065C626525E86E90D1E212beE2F91d8b732c`
+  - Sample Sepolia condition (`GBR`/`USA`, `18+`, `sanctions = false`): `0x470584120364c9c2Fc9aa200245020c10a72d93c`
 - **Related past audit findings:**
   - **Hexens MTLX1-33 (Medium, Acknowledged on `NonUSNationalityCondition`):** Closed by gating `serviceConfig.devMode` on immutable `devModeAllowed` and enforcing `NON_SALTED_NULLIFIER` (plus `NON_SALTED_MOCK_NULLIFIER` only when `devModeAllowed == true`).
   - **Hexens MTLX1-29 (Low, Acknowledged on `NonUSNationalityCondition`):** Closed by making rules, domain, scope, and `devModeAllowed` immutable per condition proxy.
