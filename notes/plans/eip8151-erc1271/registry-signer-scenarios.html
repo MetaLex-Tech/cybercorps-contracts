@@ -86,13 +86,13 @@ ol.find b{display:block}
 </style>
 </head>
 <body>
-<div class="strip"><div class="wrap"><span>CyberAgreementRegistry · signature check</span><span>PR: branch exp/eip8151-erc1271</span></div></div>
+<div class="strip"><div class="wrap"><span>CyberAgreementRegistry · signature checks</span><span>Proposed changes · PR #230</span></div></div>
 
 <section class="band"><div class="wrap">
-<h1>Four ways to sign for a party, checked in a fixed order</h1>
-<p class="lead">The registry accepts a party's signature when one of four checks passes. It checks the party first and the registry delegate second. The account kind (no code, EIP-7702, other code) selects ECDSA, ERC-1271 or both. The first check that passes accepts. The party's code cannot block its registry delegate.</p>
-<p><b>EIP-7851</b> in a profile means the EOA turned off its ECDSA key. Its code is <code>0xef0101 || delegate</code>, so the check treats it as other code, and calls to it run the delegate's code. <b>EIP-8151</b> means the network also makes <code>ecrecover</code> return nothing for that code. Only an EOA can have no code, <code>0xef0100</code> or <code>0xef0101</code>. A smart contract always has other code.</p>
-<p class="assume"><b>Assumption: a migrated EOA's delegate code implements ERC-1271.</b>EIP-7851 does not require it. After PR, the registry never uses ECDSA for a party with <code>0xef0101</code> code. It asks that code through <code>isValidSignature</code>. If the code does not implement it, P cannot sign for itself, and only a registry delegate can sign for P. Outside the registry, the round officer, ParentCo officer and deployment metadata checks have no delegate, so those flows stop.</p>
+<h1>Who can sign after a wallet migration?</h1>
+<p class="lead">Migrating a party’s wallet does not revoke its registry delegate. For ordinary agreement signatures, the registry checks the party (P) first. If that fails, it checks P’s active delegate (D). Either can approve the same message independently.</p>
+<p>Wallet code and registry delegation serve different purposes. EIP-7702 lets an externally owned account (EOA) run code and keep its ECDSA key. EIP-7851 disables that key. P separately appoints D in the registry. <b>D’s own ECDSA key may still work for P.</b></p>
+<p class="assume"><b>Before migration, check D and test the new wallet.</b>Read <code>getDelegation(P)</code>. An expiry of zero means the grant never expires. Under PR #230, a migrated wallet must approve signatures through ERC-1271. EIP-7851 does not require this support. Without it, P needs an active D for ordinary signing. D cannot substitute for a round officer, a ParentCo officer or a deployment metadata signer.</p>
 
 <figure>
 <div class="scroll">
@@ -100,7 +100,7 @@ ol.find b{display:block}
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
 <g style="color:var(--ink)">
 <rect x="170" y="14" width="785" height="40" rx="6" fill="var(--okz)" stroke="var(--ok)"/>
-<text x="562" y="39" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ok)">Accepted: the registry records the signature</text>
+<text x="562" y="39" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ok)">Signature check passed</text>
 <rect x="170" y="326" width="785" height="40" rx="6" fill="var(--redz)" stroke="var(--red)"/>
 <text x="562" y="351" text-anchor="middle" font-size="14" font-weight="600" fill="var(--red)">Rejected: SignatureVerificationFailed</text>
 
@@ -111,7 +111,7 @@ ol.find b{display:block}
 
 <g id="boxP">
 <rect x="170" y="90" width="330" height="210" rx="8" fill="var(--bg)" stroke="var(--co)" stroke-width="2"/>
-<text x="186" y="116" font-size="14" font-weight="700" fill="var(--co)">Party P: account kind decides</text>
+<text x="186" y="116" font-size="14" font-weight="700" fill="var(--co)">First: check the party (P)</text>
 <rect x="184" y="130" width="300" height="46" rx="4" fill="var(--zone)"/>
 <text x="194" y="150" font-size="13" font-weight="600" fill="currentColor">EIP-7702 delegation</text>
 <text x="194" y="167" font-size="13" fill="currentColor">① ECDSA recovers P, else ② ERC-1271 on P</text>
@@ -137,7 +137,7 @@ ol.find b{display:block}
 <text x="570" y="285" font-size="12" fill="var(--red)">no</text>
 
 <rect x="625" y="90" width="330" height="210" rx="8" fill="var(--bg)" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="641" y="116" font-size="14" font-weight="700" fill="currentColor">Delegate D: same rules, one hop</text>
+<text x="641" y="116" font-size="14" font-weight="700" fill="currentColor">Then: check the registry delegate (D)</text>
 <rect x="639" y="130" width="300" height="46" rx="4" fill="var(--noz)"/>
 <text x="649" y="150" font-size="13" font-weight="600" fill="currentColor">EIP-7702 delegation</text>
 <text x="649" y="167" font-size="13" fill="currentColor">③ ECDSA recovers D, else ④ ERC-1271 on D</text>
@@ -154,59 +154,56 @@ ol.find b{display:block}
 </g>
 </svg>
 </div>
-<figcaption>CyberAgreementBound.signedBySignerOrDelegate. Both boxes call EIP712Lib.isValidSignatureNow. The registry does not follow D's own delegation. The account kind is read when the signature is checked.</figcaption>
+<figcaption>PR #230: the registry reads each account’s code at verification time. It stops at the first successful check. It never follows D’s own registry delegation.</figcaption>
 </figure>
 </div></section>
 
 <section class="band zone"><div class="wrap">
-<h2>Who can sign for P depends on P's account kind</h2>
-<p>Each panel is the set of signers that the registry accepts for P. The left bubble is the party path (① ②). The right bubble is the registry delegate path (③ ④). The two paths are a union: a pass on either one is enough.</p>
+<h2>Signing options by wallet type under PR #230</h2>
+<p>The left circle shows how P can sign. The dashed circle shows what an active D can authorize. D’s wallet type determines which of ③ and ④ apply.</p>
 <div class="sets" id="sets"></div>
-<p class="mut" style="font-size:14px;margin-top:12px">Dashed circle: the path exists only while P has a delegation that has not expired. Red: the part that still uses ECDSA after P turned its key off.</p>
+<p class="mut" style="font-size:14px;margin-top:12px">Red highlights where D may still use an ECDSA key after P disables its own.</p>
 </div></section>
 
 <section class="band"><div class="wrap">
-<h2>Before and after PR: which signatures the registry accepts for P</h2>
-<p>Rows are the party P. Columns are P's registry delegate D. Each cell lists the signatures that the registry accepts for P. "Key" is an ECDSA signature. "Code" is an ERC-1271 approval, and it counts only if that account's code has <code>isValidSignature</code>. "Before PR" is the ECDSA-only check on <code>develop</code>.</p>
-<p class="legend"><span><i class="sw q"></i>Accepts an ECDSA key: not post-quantum safe</span><span><i class="sw y"></i>Accepts code only: post-quantum safe only if the code checks a post-quantum signature</span><span><i class="sw blk"></i>Accepts nothing: no one can sign for P, so MetaLeX operations stop</span><span><i class="sw x"></i>Cannot occur</span></p>
+<h2>Which signatures will still work?</h2>
+<p>Find P’s row and D’s column. Use “No D” for absent, revoked or expired grants. Each line is sufficient on its own. “Key” means direct ECDSA verification. “Code” means the wallet’s <code>isValidSignature</code> approves the message through ERC-1271.</p>
+<p class="legend"><span><i class="sw q"></i>Accepts ECDSA directly</span><span><i class="sw y"></i>Code only. Check whether the wallet still accepts ECDSA.</span><span><i class="sw blk"></i>No valid signature for this check</span><span><i class="sw x"></i>Incompatible network rules</span></p>
 <div class="pair">
-<div><h3 class="th">Before PR</h3><div class="scroll"><table class="pv" id="pvBefore"></table></div></div>
-<div><h3 class="th">After PR</h3><div class="scroll"><table class="pv" id="pvAfter"></table></div></div>
+<div><h3 class="th">Before: develop (ECDSA only)</h3><div class="scroll"><table class="pv" id="pvBefore"></table></div></div>
+<div><h3 class="th">Proposed: PR #230</h3><div class="scroll"><table class="pv" id="pvAfter"></table></div></div>
 </div>
-<p class="assume"><b>* Assumes the migrated EOA's delegate code implements ERC-1271.</b>Without it, remove that line from the cell. After PR, an EIP-7851 party with no D, or with a migrated D, then gets "None": no one can sign for P. Before PR, the same party with no D under EIP-7851 alone still signs with its old key.</p>
-<p class="mut" style="font-size:14px">"7851" means the EOA turned off its key and the network does not run EIP-8151. "7851 + 8151" means the network runs both. A cell that needs both networks at once cannot occur. "No D" also covers a delegation that expired or that P revoked. A smart contract that is not deployed yet has no code and no key: it cannot sign, and it cannot call <code>setDelegation</code>.</p>
+<p class="assume"><b>* Check ERC-1271 support separately for P and D.</b>Ignore any “Code” line if that wallet lacks ERC-1271. For example, if P and D both migrate and neither supports ERC-1271, neither can sign under PR #230. If only D supports it, D alone can sign until the grant ends.</p>
+<p class="mut" style="font-size:14px">“7851” means the network lacks EIP-8151. The old check can still recover the migrated account’s address from an ECDSA signature. With “7851 + 8151”, <code>ecrecover</code> returns nothing for that account. P and D share the same network.</p>
 </div></section>
 
 <section class="band zone"><div class="wrap">
-<h2>Two entry points skip the registry delegate, and two check nothing</h2>
-<p>Each row shows which of the four steps the entry point runs. The same check order applies to every row that has all four steps.</p>
+<h2>Who can submit each request?</h2>
+<p>Blue numbers show which checks can apply under PR #230. When all four are gray, the registry relies on the caller’s authority and skips the signature check.</p>
 <div class="rows" id="rows"></div>
 </div></section>
 
 <section class="band"><div class="wrap">
-<h2>What the order means</h2>
+<h2>Migration and recovery checklist</h2>
 <ol class="find">
-<li><b><span class="tag r">Risk</span>A registry delegate keeps ECDSA alive after P migrates.</b>After PR: P turns off its ECDSA key under EIP-7851 and uses a post-quantum key, but a delegate that is an EOA still signs for P at step ③. P closes this path only with <code>revokeDelegation</code>, or when D migrates too. <code>test_migratedPartyDelegateSigns</code> shows that the delegate signs.</li>
-<li><b><span class="tag">Assumption</span>A migrated EOA's code implements ERC-1271.</b>After PR: a party with <code>0xef0101</code> code signs only through ERC-1271 at step ②. EIP-7851 does not require the delegate code to implement it. Without it, P cannot sign for itself, and only a registry delegate can sign for P. Before PR, under EIP-7851 alone, P's old key still signed. So in that case the PR removes a path that worked.</li>
-<li><b>P's code cannot veto its delegate.</b>Before and after PR: when step ② returns false, the registry still runs ③ and ④. Only expiry or revocation stops the delegate.</li>
-<li><b>An EIP-7702 party always keeps its own key.</b>After PR: step ① runs before ERC-1271. The delegate code can add signers at ②, but it cannot remove the key. This follows EIP-7702, which does not turn off the key.</li>
-<li><b>A party with other code never uses ECDSA.</b>After PR: OpenZeppelin's SignatureChecker sends any account with code to ERC-1271, <code>0xef0101</code> included. So a migrated party's old key fails even under EIP-7851 alone. Before PR: under EIP-7851 alone the old key passes. With EIP-8151 too, <code>ecrecover</code> returns nothing and the old key fails.</li>
-<li><b>One hop only.</b>Before and after PR: the registry reads <code>delegations[P]</code> and never <code>delegations[D]</code>. A chain of delegates must live inside D's ERC-1271 code.</li>
-<li><b>Escrow signatures ignore the registry delegate.</b>Before and after PR: <code>signContractWithEscrow</code> with an attestation checks steps ① ② on the escrow signer only, in the finalizer's domain (PR #216). A party who signs through a delegate cannot give a round or deal escrow signature that way.</li>
-<li><b>No check for undeployed accounts.</b>Before and after PR: the registry has no ERC-6492. A smart account must exist on chain before it signs. It also needs code to call <code>setDelegation</code>, because the call uses <code>msg.sender</code>.</li>
-<li><b>ERC-1271 is read once.</b>After PR: the registry stores <code>signedAt</code> at signing time. If the account later stops approving the signature, the recorded signature stays. RoundManager's escrowed signature is different: it is checked again later, so it needs <code>renewEscrowedSignature</code>.</li>
+<li><b><span class="tag r">Security</span>Remove unwanted signing authority.</b>If P’s wallet rejects a signature, the registry still checks D. To withdraw D’s authority immediately, P can call <code>revokeDelegation</code> or replace D with <code>setDelegation</code>. Confirm the result with <code>getDelegation(P)</code>.</li>
+<li><b>Check both wallets’ signing rules.</b>Under PR #230, EIP-7702 (<code>0xef0100</code>) lets the key sign even if the wallet code would refuse. EIP-7851 (<code>0xef0101</code>) removes direct key verification. ERC-1271 alone gives no post-quantum guarantee. Check which signatures each wallet accepts and who can change those rules.</li>
+<li><b>Test the wallet before relying on it.</b>Deploy the smart wallet first. The registry lacks ERC-6492 support for undeployed accounts. Test an agreement signature and confirm that P can call <code>setDelegation</code> from its own address.</li>
+<li><b>Test escrow separately.</b>For a round or deal, use the escrow signer’s signature in the finalizer’s EIP-712 domain. A successful agreement signature from D does not establish that the escrow signer can approve the attestation.</li>
+<li><b>Review finalizer access.</b>The registry owner controls the legacy escrow allowlist. An allowed factory can record consent without a signature when it serves as finalizer. Check who can upgrade that factory.</li>
+<li><b>After a signer change, check open rounds.</b>Existing agreement signatures stay recorded. RoundManager rechecks the officer’s stored signature for each investor agreement. If it fails, the company owner can call <code>renewEscrowedSignature</code> with a fresh officer signature over the same terms.</li>
 </ol>
-<p class="mut" style="font-size:14px">Related audit responses: Hexens MTLX1-24 (legacy escrow call, Acknowledged; an allowlisted finalizer records with no signature), MTLX1-26 (round authorization reused through a weaker factory, Fixed; the fix is the officer's metadata signature, and the PR changes only how it is checked). The PR does not change either response.</p>
+<p class="mut" style="font-size:14px">Hexens audit: MTLX1-24 (Low, Acknowledged) covers legacy escrow without a signature. MTLX1-26 (Low, Fixed) covers reuse of round authorization through another factory. PR #230 retains the officer’s metadata signature requirement.</p>
 </div></section>
 
 <script>
 {
 const kinds=[
- {t:"EOA, no code",p:["P's key ①"],d:true,out:"Nothing extra is lost."},
- {t:"EOA, EIP-7702",p:["P's key ①","code signers ②"],d:true,out:"P's key stays valid. ② needs ERC-1271 in the delegate code."},
- {t:"EOA, EIP-7851",p:["signers its","code approves ②"],d:true,warn:true,out:"<s>P's old key</s> after PR. Before PR it still passes: ecrecover recovers it. ② assumes ERC-1271 in the delegate code. Without it, only D signs after PR."},
- {t:"EOA, EIP-7851 + EIP-8151",p:["signers its","code approves ②"],d:true,warn:true,out:"<s>P's old key</s>: ecrecover returns nothing. ② assumes ERC-1271 in the delegate code. Without it, only D signs."},
- {t:"Smart contract (Safe, smart wallet)",p:["signers its","code approves ②"],d:true,out:"No key. Without ERC-1271 in its code, only D can sign."}
+ {t:"EOA, no code",p:["P’s key ①"],d:true,out:"Without D, only P’s key can sign."},
+ {t:"EOA, EIP-7702",p:["P’s key ①","P’s code ②"],d:true,out:"P’s key works even if P’s code rejects the signature."},
+ {t:"EOA, EIP-7851",p:["P’s code ②"],d:true,warn:true,out:"The proposal stops direct use of P’s old key even without EIP-8151."},
+ {t:"EOA, EIP-7851 + EIP-8151",p:["P’s code ②"],d:true,warn:true,out:"The network also disables recovery of P’s address from the old key."},
+ {t:"Smart contract (e.g. Safe)",p:["P’s code ②"],d:true,out:"Without ERC-1271 support, P needs an active D."}
 ];
 const bub=(cx,r,items,cls)=>{
  const st=cls==="warn"?'fill="var(--redz)" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="5 4"':cls==="off"?'fill="none" stroke="var(--line)" stroke-dasharray="5 4"':cls==="d"?'fill="var(--noz)" stroke="currentColor" stroke-dasharray="5 4"':'fill="var(--zone)" stroke="var(--co)" stroke-width="2"';
@@ -219,7 +216,7 @@ document.getElementById('sets').innerHTML=kinds.map(k=>`<div class="set"><h3>${k
 <rect x="4" y="4" width="252" height="178" rx="10" fill="none" stroke="var(--line)"/>
 <text x="14" y="22" font-size="12" fill="var(--mut)">accepted for P</text>
 ${bub(72,58,k.p,k.p.length?"p":"off")}
-${bub(190,54,!k.d?["cannot set D"]:k.warn?["D's",{t:"ECDSA key ③",red:1},"code signers ④"]:["D's signers","③ ④"],k.d?(k.warn?"warn":"d"):"off")}
+${bub(190,54,[{t:"D’s key ③",red:k.warn},"D’s code ④"],k.warn?"warn":"d")}
 <text x="72" y="172" text-anchor="middle" font-size="12" fill="var(--mut)">party path</text>
 <text x="190" y="172" text-anchor="middle" font-size="12" fill="var(--mut)">delegate path</text>
 </svg><p class="out">${k.out}</p></div>`).join('');
@@ -252,14 +249,15 @@ const pv=after=>{
 document.getElementById('pvBefore').innerHTML=pv(false);
 document.getElementById('pvAfter').innerHTML=pv(true);
 
+/** @type {[string, string, number[], string][]} */
 const eps=[
- ["signContract","caller is P",[1,1,1,1],"P must still give a signature. The registry does not accept msg.sender alone."],
- ["signContractFor","any relayer; only the finalizer if the agreement has one",[1,1,1,1],"Same check as signContract."],
- ["signContractWithEvidenceFor, createBoundContractAndSignFor","any relayer",[1,1,1,1],"Different digest (evidence struct), same check order."],
- ["voidContractFor","any relayer, not the finalizer",[1,1,1,1],"Signs VoidSignatureData."],
- ["voidContractFor","the agreement's finalizer",[0,0,0,0],"No signature. The finalizer is trusted to void."],
- ["signContractWithEscrow + EscrowAttestation","the finalizer",[1,1,0,0],"Escrow signer only, in the finalizer's EIP-712 domain."],
- ["signContractWithEscrow, legacy","allowlisted partner finalizer",[0,0,0,0],"No signature (MTLX1-24, Acknowledged)."]
+ ["signContract","P",[1,1,1,1],"P submits a signature from P or D. If the agreement names a finalizer, P must be that finalizer."],
+ ["signContractFor","the finalizer, or anyone if none is set",[1,1,1,1],"P or D signs for P."],
+ ["signContractWithEvidenceFor, createBoundContractAndSignFor","any relayer",[1,1,1,1],"P or D signs the evidence when supplied. Creation without evidence uses the ordinary agreement signature."],
+ ["voidContractFor","any caller except the finalizer",[1,1,1,1],"P or D signs a void request for this agreement and party."],
+ ["voidContractFor","the agreement’s finalizer",[0,0,0,0],"The finalizer can submit a void request for each party without collecting signatures."],
+ ["signContractWithEscrow + EscrowAttestation","the agreement’s finalizer",[1,1,0,0],"Only the escrow signer can approve the attestation. D cannot sign on its behalf."],
+ ["signContractWithEscrow, legacy","an allowlisted agreement finalizer",[0,0,0,0],"The registry records consent without checking a signature."]
 ];
 document.getElementById('rows').innerHTML=eps.map(e=>`<div class="row"><div><code>${e[0]}</code><span class="who">${e[1]}</span></div><div class="chips" aria-label="steps run: ${e[2].map((x,i)=>x?i+1:null).filter(Boolean).join(', ')||'none'}">${e[2].map((x,i)=>`<i class="${x?'on':''}">${'①②③④'[i]}</i>`).join('')}</div><div class="note">${e[3]}</div></div>`).join('');
 }

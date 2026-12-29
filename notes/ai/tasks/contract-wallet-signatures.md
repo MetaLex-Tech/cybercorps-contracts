@@ -101,6 +101,45 @@ upgrade decision remains separate.
   The rollout preserves Arbitrum's empty ZKPassport configuration.
 - The fork checks use test keys and execute locally. The testnet sign, simulate and submit
   checks with an ordinary wallet and a Safe remain a separate release gate.
+- PR #230 CI run `52534490067` failed both attempts at fork setup for Arbitrum and
+  Robinhood. The workflow references `RPC_URL_ARBITRUM` and `RPC_URL_ROBINHOOD`, but
+  neither secret was available to CI. After the owner added both secrets, attempt 3
+  passed at `909c8610`: 299 fork tests passed, 0 failed, and the existing SAFO
+  rollout setup was skipped. Build sizes and unit tests passed.
+
+### Production deployment simulation
+
+On 2026-12-29, `forge script script/upgrade-v5.s.sol:UpgradeV5Script` completed without
+broadcast on four local forks at PR #230 head `909c8610`. The script applied the queued
+calls as the Safe in simulation and checked each proxy implementation. A control run
+at `develop` `476a3cb2` used the same fork blocks and deployer fixture.
+
+Four full-script fork tests also passed at those blocks. They read back RoundManager 5.3
+and DealManager 5.2 after applying the batch. The Base test read the same implementation
+addresses for the existing v4 company and its RoundManager before and after the run.
+
+| Chain | Fork block | Deployer transactions | Safe calls |
+| --- | ---: | ---: | ---: |
+| Ethereum | 26,736,388 | 25 | 14 |
+| Base | 76,809,616 | 26 | 15 |
+| Arbitrum | 537,761,821 | 25 | 14 |
+| Robinhood | 149,102,641 | 25 | 14 |
+
+All 99 recorded CREATE2 contracts were already present. Every run deploys 11 linked
+libraries with CREATE2 at the same addresses across the four forks. The batch upgrades
+CyberAgreementRegistry, LeXcheXMinter, CyberCorpFactory,
+RoundManagerFactory, DealManagerFactory, CyberCorpSingleFactory, IssuanceManagerFactory,
+ShareExtensionV3, and LeXcheXBadge on all four chains. Base also upgrades PumpCorpFactory.
+Every batch sets the RoundManager 5.3, DealManager 5.2, IssuanceManager and LedgerEntryToken
+references, and sets the certificate image builder. The control run already queues all
+of those targets except LeXcheXMinter. It uses the previous manager versions.
+
+The existing production deployer requires no script change. Its CREATE3 lookup on Robinhood
+resolves the existing KillSwitchCondition at `0x456EDAfB7283dB8FDa2A5b3ecE576d9292512435`.
+The throwaway deployer resolves a different address, so the Robinhood fork mirrors the
+existing runtime at that address. The script then skips the kill switch deployment as it
+does with the existing production deployer. No live state changed. The rollout leaves
+ParentCoFactory and existing company proxies outside the Safe batch.
 
 ## Next action and handoff
 
