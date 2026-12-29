@@ -133,7 +133,7 @@ an administered lot sits in an admin multisig while the buyer is its
 registered owner. [LETs and scrip](../explanation/lets-and-scrip.md) explains
 the model.
 
-Next, [run a cyberRAISE round](run-a-cyberraise-round.md) on the new company.
+Next, [run a cyberRaise round](run-a-cyberraise-round.md) on the new company.
 Function-level detail is in
 [IssuanceManager](../reference/contracts/IssuanceManager.md) and
 [LedgerEntryToken](../reference/contracts/LedgerEntryToken.md).

@@ -70,6 +70,21 @@ does not show it. Choose
 on the review: choose **Back to editing** to change it or any other
 input. A change after the review discards the review.
 
+### Save a draft
+
+**Save draft** keeps an unsent request private to your account. Open it
+again from **Drafts** in the inbox. It is sent only after the normal
+review.
+
+- With **Email or wallet, no blockchain**, a draft keeps the documents (up
+  to 10 PDFs of 2 MiB each), their order, who can open each one, the fields,
+  the signers and approvers with their roles and steps, the email text and
+  the private notes. It does not keep the list of people for separate
+  requests, or fields placed on a document from the Scriptorium. After the
+  save, the page names the parts that it did not keep.
+- With **Wallets, recorded onchain**, a draft keeps the title, the signers
+  and the first PDF.
+
 ### Send as a company
 
 **Create a signing request in cyberSign** in a company workspace opens
@@ -91,9 +106,12 @@ the other answer supports it.
 
 - **Correct and send a new version** on an open request with no
   blockchain opens the same form on the request page, with the request's
-  parties and policy. Every signer signs the new version again. With
-  approval routing, each approver approves it again, and a party that
-  only gets a copy does not sign.
+  parties, policy, documents, fields and email text. A field stays only on
+  the exact file it was placed on. If the earlier version asks for a USDC
+  payment that is not recorded, you choose whether the new version asks for
+  it. A correction cannot be saved as a draft. Every signer signs the new
+  version again. With approval routing, each approver approves it again,
+  and a party that only gets a copy does not sign.
 - **Prepare in cyberSign** in a company's formation packets opens packet
   preparation. See [Formation packets](formation-packets.md).
 - [boardRoom](boardroom.md) governance documents use their own form with

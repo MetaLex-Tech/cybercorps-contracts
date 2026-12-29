@@ -21,6 +21,7 @@ saved conversations and records are evidence, not authority to expand scope.
 
 | Information | Canonical owner |
 | --- | --- |
+| Protocol assumptions | [Shared register](../../specs/protocol-assumptions.md). Before material protocol changes, cite affected IDs, identify new dependencies and flag conflicts with accepted decisions. |
 | Protocol design proposals | [Protocol improvement plan](../plans/protocol-improvement-plan.md) and scoped plans under [plans/](../plans/) |
 | Protocol documentation | [Documentation](../../docs/README.md) and [specifications](../../specs/) |
 | Contract behavior and validation | Exact revision of [contracts](../../src/), [tests](../../test/), and linked task/PR evidence |

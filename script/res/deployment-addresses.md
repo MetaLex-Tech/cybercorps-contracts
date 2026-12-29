@@ -178,3 +178,118 @@ K_INVESTOR_JURISDICTION (65539). The two kill-switch admin keys are staging valu
   GPLPApprovalCondition: 0x4d1cFa1Cf02994C94c1Bb525fd2e83fbAdA05658
   LexChexBadgeKindCondition: 0xCFBE52a7df301EDD3b26518Ffd53Da6cb44c8BFb (all six parameterizations)
   LeXcheXBadge: 0xf2Fed468afA26a9C11Ba8ce5995543eB9E3B308b
+
+## Registry upgrade, legacy escrow allowlist and HolderLimitTracker (Eth Sepolia and Base Sepolia, 2026-12-01)
+
+`script/upgrade-v5.s.sol` at develop `2241930a` (PR #223 and PR #228). Deployer
+0x5ff4e90Efa2B88cf3cA92D63d244a78a88219Abf, which holds the owner roles on these chains, so it sent every call and
+the Safe signed nothing. All 99 recorded CREATE2 contracts already existed.
+
+Eth Sepolia runs Glamsterdam, and Forge 1.8.5 sets contract-creation gas limits 5–7x too low there. The run used
+`--broadcast --slow --gas-estimate-multiplier 900` (30 of 30 transactions succeeded; the largest used 38.2M gas).
+Base Sepolia used `--broadcast --slow` (32 of 32 transactions succeeded).
+
+### Eth Sepolia (11155111)
+
+  RoundManager: 0xEE408AF3317a29E4D9e2826416e822aA897863FA (RoundManagerFactory reference, version 5.2)
+  IssuanceManager: 0xb1BBf1Ce2c4b72973D538b3c90391862E3440054 (IssuanceManagerFactory reference)
+  LedgerEntryToken: 0x99a4a023f1a1cB56c942c2161f4dAb17358943b7 (IssuanceManagerFactory printer reference)
+  DealManager: 0x53f2315E1b91D7EC797FF0f1f22613932BAD688B (DealManagerFactory reference, version 5.1)
+  CyberAgreementRegistry: 0xa9E808B8eCBB60Bb19abF026B5b863215BC4c134 -> 0x8aC11518a163858f10D7BA0288e6a743AbE1763C
+  Legacy escrow finalizer allowed: 0x0c6Fc81BEd7f91f7a3b3594CCc66484893634Bf9 (Umia ParentCoFactory)
+  CertificateImageBuilder: 0x4B94d7adEE8b3ECd27E864A58213076DC3e50ee2 (set on the URI builder)
+  ShareExtensionV3: 0xa21C434379CC44bfeD6e3c1342e49951804ec30f -> 0xCC1C90f986567FD52940C3697710deF427de644B
+  HolderCapCondition: 0xA8422D5fFE6b697152aEE19d13910302dE1E0576 -> 0x7bc6Cfb7a618b818DfF04e5b8e0D8BF026f02300
+  HolderLimitTracker (proxy, CREATE3, core AUTH): 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+  HolderLimitTracker implementation: 0xb50d4bf73e5603E7f63c5858c8ef1465d655B71c
+  HolderCapCondition tracker set to: 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+
+### Base Sepolia (84532)
+
+  RoundManager: 0x3fa07B82e8B1df002B3f18247304618C0BA09663 (RoundManagerFactory reference, version 5.2)
+  IssuanceManager: 0xEF228105FDA6De678c533FDce576E59B68844431 (IssuanceManagerFactory reference)
+  LedgerEntryToken: 0xaF96eCF60Daf292ce63c4C9CC6990566aC59485c (IssuanceManagerFactory printer reference)
+  DealManager: 0x9fb50C7AB1529A60f3896d3259293a2Bc67e0E68 (DealManagerFactory reference, version 5.1)
+  CyberAgreementRegistry: 0xa9E808B8eCBB60Bb19abF026B5b863215BC4c134 -> 0x1C3330141CbbAec5e7801F84E88423476d3cDdD6
+  Legacy escrow finalizers allowed: 0x734aE2b36f663D0F4233Ce4a02c13b5EB8ec959D (MetaDAO),
+    0x8113DdAD07d278A671B0C114df4c84597bF3141e (MetaDAO credit facility),
+    0xC1304898FAfF45cA2B07C0f4E10B77843eD5a47B (Umia ParentCoFactory)
+  CertificateImageBuilder: 0x3e83f0c18A3176E172446E28c89F778d0AC4dBAE (set on the URI builder)
+  ShareExtensionV3: 0xa21C434379CC44bfeD6e3c1342e49951804ec30f -> 0x227e0006D1316A594FB264302f138d9fd0f5dA64
+  HolderCapCondition: 0xA8422D5fFE6b697152aEE19d13910302dE1E0576 -> 0x345beA2533fA580CD6eD714AC350d553e1e478eB
+  HolderLimitTracker (proxy, CREATE3, core AUTH): 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+  HolderLimitTracker implementation: 0x6b3189c4A6004488FDe360DD3C56090930240B07
+  HolderCapCondition tracker set to: 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+
+## Registry upgrade, legacy escrow allowlist and HolderLimitTracker (Ethereum, Base, Arbitrum, Robinhood, 2026-12-02)
+
+`script/upgrade-v5.s.sol` at develop `d5fc2439`, Forge 1.8.5, `--broadcast --slow --verify`. Deployer
+0x5ff4e90Efa2B88cf3cA92D63d244a78a88219Abf, which holds no role on these chains, so each owner call is in the Safe
+batch `script/res/gnosis-batch-upgrade-v5-<chainId>.json` for the MetaLeX Safe 0x68Ab3F79622cBe74C9683aA54D7E1BBdCAE8003C.
+All 99 recorded CREATE2 contracts already existed. Each run deployed 10 linked libraries with CREATE2 at the same
+addresses on each chain. Every transaction succeeded (Ethereum 20, Base 20, Arbitrum 20, Robinhood 26).
+The addresses after "->" go live when the Safe executes the batch.
+
+### Ethereum (1), Safe batch 10 calls
+
+  RoundManager: 0xAb80612659530F9bfa91f0cb1EBefb86E79A508D (RoundManagerFactory reference)
+  IssuanceManager: 0xF7Afaa92dc08F2836c9eed5917ad95717990e491 (IssuanceManagerFactory reference)
+  LedgerEntryToken: 0x878D1eA2Ed92674d8e44DA63Af4d78FeFBf8560b (IssuanceManagerFactory printer reference)
+  DealManager: 0x605e9291fA32BaE6Bf8255D91D59D635a4F4beD9 (DealManagerFactory reference)
+  CyberAgreementRegistry: 0xa9E808B8eCBB60Bb19abF026B5b863215BC4c134 -> 0xAC56D0BC3E1bE97d41a643809DB0f8664A422dEa
+  Legacy escrow finalizer allowed: 0x5c6D411600774c8fE1Aa805d78F03202d7FCD47F (Umia ParentCoFactory)
+  CertificateImageBuilder: 0x60bd615e82c3327C1330bEfcCa20B13fA9065f49 (set on the URI builder)
+  ShareExtensionV3: 0xa21C434379CC44bfeD6e3c1342e49951804ec30f -> 0xB2960faf3FF4Cd0d79923cc01D95b83FF252f163
+  HolderCapCondition: 0xA8422D5fFE6b697152aEE19d13910302dE1E0576 -> 0x62aC314Be94B68F1D47c4b8e947c9D3E226a74A4
+  HolderLimitTracker (proxy, CREATE3, core AUTH): 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+  HolderLimitTracker implementation: 0x2713De9F9c5582dE0E8d2Db1Bd006B52aAeb8f3E
+
+### Base (8453), Safe batch 11 calls
+
+  RoundManager: 0x08aaFd3c5cB2b0f6CC1e4e7447B3Fc029997FE88 (RoundManagerFactory reference)
+  IssuanceManager: 0xBea2affa650D2527a0aE83431a4C7D7bd0d20eAC (IssuanceManagerFactory reference)
+  LedgerEntryToken: 0x32083924cc4a104c7B7E76460d440815f0687c25 (IssuanceManagerFactory printer reference)
+  DealManager: 0x4aD59d961D5ea4d8851341695979e97f54946a2e (DealManagerFactory reference)
+  CyberAgreementRegistry: 0xa9E808B8eCBB60Bb19abF026B5b863215BC4c134 -> 0xc831e929F72192959113Fb33EB49e9C6C212bE41
+  Legacy escrow finalizers allowed: 0x734aE2b36f663D0F4233Ce4a02c13b5EB8ec959D (MetaDAO),
+    0x3e512edEe95594CBdFA5D49B589668c854e0c623 (MetaDAO credit facility)
+  CertificateImageBuilder: 0xc59c73cAE4434Bc49beA3076aD19fCa00F5CF7e3 (set on the URI builder)
+  ShareExtensionV3: 0xa21C434379CC44bfeD6e3c1342e49951804ec30f -> 0xAA1668D7A875A5f9280617460c920081015c22CE
+  HolderCapCondition: 0xA8422D5fFE6b697152aEE19d13910302dE1E0576 -> 0xdb5A959309aAAc35F4bE27c1E146C6D0251c3CB2
+  HolderLimitTracker (proxy, CREATE3, core AUTH): 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+  HolderLimitTracker implementation: 0x9F1733641AC266cEFC1C1Cb02587C61736593d2A
+
+### Arbitrum (42161), Safe batch 9 calls
+
+  RoundManager: 0x605e9291fA32BaE6Bf8255D91D59D635a4F4beD9 (RoundManagerFactory reference)
+  IssuanceManager: 0xAC56D0BC3E1bE97d41a643809DB0f8664A422dEa (IssuanceManagerFactory reference)
+  LedgerEntryToken: 0x60bd615e82c3327C1330bEfcCa20B13fA9065f49 (IssuanceManagerFactory printer reference)
+  DealManager: 0xB2960faf3FF4Cd0d79923cc01D95b83FF252f163 (DealManagerFactory reference)
+  CyberAgreementRegistry: 0xa9E808B8eCBB60Bb19abF026B5b863215BC4c134 -> 0x62aC314Be94B68F1D47c4b8e947c9D3E226a74A4
+  CertificateImageBuilder: 0x2713De9F9c5582dE0E8d2Db1Bd006B52aAeb8f3E (set on the URI builder)
+  ShareExtensionV3: 0xa21C434379CC44bfeD6e3c1342e49951804ec30f -> 0xB9Db7b1F55F0b734D82652c25EBe4a3963E2d4c0
+  HolderCapCondition: 0xA8422D5fFE6b697152aEE19d13910302dE1E0576 -> 0x90787B7BB5048fe42f6ddA16152f89859644DE85
+  HolderLimitTracker (proxy, CREATE3, core AUTH): 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+  HolderLimitTracker implementation: 0x2d20DB2142C6D2BbB21d46d16882BFcb1E90100C
+
+### Robinhood (4663), Safe batch 15 calls
+
+The factory and LeXcheXBadge upgrades change only metadata hashes and the address of a render library. They do
+not change behavior.
+
+  RoundManagerFactory: 0xc9d5d0DeDD124f9351E5880469f25AB41869aeb9 -> 0xc2278aa35699a5A79c430a10648C2dC7fD6D695c
+  RoundManager: 0x4d25483f805B2eAB535fbED149D22E099DfF22e9 (RoundManagerFactory reference)
+  CyberCorpSingleFactory: 0xBE0D3D13AA07501beAC9b72dE9e9292E66C7A5C4 -> 0xA23Ba2F011bb12CE1b428f78fD4d6bC3057f0A9c
+  IssuanceManagerFactory: 0xD353972D7955F421d94d0eA8c42c88c417F7155A -> 0xCc9428C0f4f4c42224bFA899392ABc5EF20cDe2C
+  IssuanceManager: 0xE0753Ef9fA073Ba97BEd7335A67488512fbf44D2 (IssuanceManagerFactory reference)
+  LedgerEntryToken: 0x4254de7dfB906e068D685B5E806f392438Ae91Ad (IssuanceManagerFactory printer reference)
+  DealManagerFactory: 0x3982b078f2ac306219c9540Ebc908360a960C251 -> 0xeB5a6264bFA9D635D7dA3FccE5daf348510d4D23
+  DealManager: 0xC77Aba9512821A839bDB74D7b43CF8dffD70ecA6 (DealManagerFactory reference)
+  CyberAgreementRegistry: 0xa9E808B8eCBB60Bb19abF026B5b863215BC4c134 -> 0x3EEEDcCdDdaB393541901E90B1b43a0b511d69Cf
+  CyberCorpFactory: 0x51413048f3Dfc4516e95BC8e249341B1D53B6cB2 -> 0xA154f78F048a3DFdA0397f852956391996d2E3fE
+  CertificateImageBuilder: 0x678c30DA359E85a970f5a9813EBd1D3ade38c219 (set on the URI builder)
+  ShareExtensionV3: 0xa21C434379CC44bfeD6e3c1342e49951804ec30f -> 0xaB095D7a3b04D581a05ce5045750feB8723da08F
+  LeXcheXBadge: 0x114664773Ba721a6AA43890d5FDE7939aF37618F -> 0x40661C3c5b25c6426bb176B253243Cff3A3AF077
+  HolderCapCondition: 0xA8422D5fFE6b697152aEE19d13910302dE1E0576 -> 0x62dF59551c9251AE900b1d888938CF5246f7d262
+  HolderLimitTracker (proxy, CREATE3, core AUTH): 0xA490bf27C41dFBCCfB391f29AcC9F0e4880ddD68
+  HolderLimitTracker implementation: 0x6160B0084A7eE71e7Ba8a10568D2f82671C3e518

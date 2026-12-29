@@ -39,14 +39,20 @@ CyberCorps is MetaLeX's smart contract protocol for turning a legal entity (a De
 
 The protocol is entity-type and jurisdiction agnostic. Delaware C-corp stock is the most fully worked-out reference implementation, with deeply integrated templates and statutory mappings, but the contract architecture treats entity type, jurisdiction, and governing law as configuration. LLC membership interests, LP interests, segregated portfolio company shares, and non-US equity all flow through the same primitives.
 
-The contracts in this repository underlie a growing application stack: *cyberRAISE* for primary fundraising, *cyberTRADE* for secondary settlement, *ACE* (Asset Conversion to Equity) for converting token communities into equity holders, *LiquiLeX* for AMM native scrip liquidity, and *cyberSign* for cybernetic legal agreement execution, all surfaced to issuers through the cyberCORPs *Mainframe*.
+The contracts in this repository underlie a growing application stack: *cyberRAISE* for primary fundraising, *cyberTRADE* for secondary settlement, *ACE* (Asset Conversion to Equity) for converting token communities into equity holders, *LiquiLeX* for AMM native scrip liquidity (not available yet), and *cyberSign* for cybernetic legal agreement execution, all surfaced to issuers through the cyberCORPs *Mainframe*.
 
 Live on **Ethereum mainnet**, **Arbitrum**, and **Base**.
 
-> 📖 **[Read the full protocol documentation →](https://gabriel-j-shapiro.gitbook.io/metalex-docs)**
+> 📖 **[Read the full protocol documentation →](https://docs.metalex.tech/)**
 > Tutorials, how-to guides, a complete contract reference, and the design rationale behind the protocol. Documentation source lives in [`docs/`](./docs) and is organized per the [Diátaxis](https://diataxis.fr/) framework.
 
 ---
+
+## MetaLeX agent toolkit
+
+[Connect a coding agent to the public docs](agent-toolkit/README.md), try
+five skills and run a fictional financing review. The examples need no
+company account or wallet.
 
 ## Architecture
 
@@ -59,13 +65,13 @@ The protocol is built to satisfy the requirements of corporate, LLC, partnership
 | **CyberCorp** | Onchain legal entity. Stores legal name, entity type (C-corp, LLC, LP, SPC, fund, etc.), jurisdiction, governance structure, officer/manager/GP identities, escrowed authorized signatures, default dispute resolution, and references to all subsidiary contracts. Root of the knowledge graph. Entity type and jurisdiction are configuration; the contract makes no assumption about which is in use. |
 | **CyberCorpFactory / CyberCorpSingleFactory** | Deploys new cyberCORPs and their full contract suite. |
 | **IssuanceManager** | Issuance authority. Issues and revokes securities, manages scripification and de-scripification, deploys CyberScrip contracts, enforces conversion conditions and whitelists, and gates registration approval flows. Knows what authorities are required for each action. |
-| **CyberCertPrinter** | ERC-721 minting engine. Each token is a *Ledger Entry Token* (cyberCERT) encoding holder name, unit count, class and series, restriction legends, endorsement history, authorized signatures, agreement URIs, and a fully onchain Base64 SVG certificate visualization. Uses pluggable extensions for instrument specific metadata. In the Delaware C-corp case, the metadata fields map to DGCL §§158, 202, and 219 requirements; in other jurisdictions, the same fields satisfy analogous statutory or contractual requirements. |
-| **CyberScrip** | ERC-20 fungible token generated from cyberCERTs via scripification. Includes USDC style compliance powers (force transfer, force burn, freeze, blocklist, max holder count) with **independent, irreversible disable toggles**: an issuer can permanently renounce specific admin powers, and once renounced, no party (including MetaLeX) can restore them. |
-| **CyberShares** | Share tracking and accounting layer for outstanding share counts, authorized share limits, and reservation accounting. |
+| **LedgerEntryToken** (earlier name: CyberCertPrinter) | ERC-721 minting engine. Each token is a *Ledger Entry Token* (cyberCERT) encoding holder name, unit count, class and series, restriction legends, endorsement history, authorized signatures, agreement URIs, and a fully onchain Base64 SVG certificate visualization. Uses pluggable extensions for instrument specific metadata. In the Delaware C-corp case, the metadata fields map to DGCL §§158, 202, and 219 requirements; in other jurisdictions, the same fields satisfy analogous statutory or contractual requirements. |
+| **CyberScrip** | ERC-20 fungible token generated from cyberCERTs via scripification. Includes USDC style compliance powers (force transfer, force burn, freeze) with **independent, irreversible disable toggles**: an issuer can permanently renounce specific admin powers, and once renounced, no party (including MetaLeX) can restore them. An issuer can also set a maximum holder count. There is no blocklist. |
+| **CyberShares** | ERC-20 share token for one security class, with certificate formation. Partly implemented; see [its reference page](docs/reference/contracts/CyberShares.md). |
 | **DealManager** | Deal lifecycle management with integrated escrow. Proposes deals, manages counterparty signing, escrows assets, releases on condition satisfaction, and adds endorsements to cyberCERTs on close. The atomic settlement primitive used by cyberTRADE. |
 | **RoundManager** | Multi-investor fundraising rounds. Supports first come first served and admission mode rounds, configurable ticket sizes, raise caps, timed offers, EIP-712 signed Expressions of Interest, and per-round conditions. |
 | **LeXscroWLite** | Atomic deal closing engine. Escrows ERC-20 and ERC-721 assets against condition contracts and releases when all conditions are met. |
-| **SafeCertificateConverter** | Computes SAFE to equity conversion plans using round pricing and cap table snapshots. |
+| **SafeCertificateConverter** | Intended to compute SAFE to equity conversion plans from round pricing and cap table snapshots. Currently a stub that returns an empty plan. Do not use it for live conversions. |
 | **CyberAgreementRegistry** | Onchain anchor for cybernetic legal agreements. Templates, executed agreements, party signatures, and escrow linkage. The repository through which securities know their governing documents. |
 | **LexChex / LexChexMinter** | Compliance gating. Manages KYC/AML and accreditation credentials for onchain participation. |
 | **CertificateUriBuilder / CertificateImageBuilder** | Constructs fully onchain token URI metadata (JSON + SVG) for each cyberCERT, including the rendered certificate image. |
@@ -80,7 +86,7 @@ The protocol is built to satisfy the requirements of corporate, LLC, partnership
 
 ### Certificate Extensions
 
-Pluggable metadata extensions for each security type, deployed as independent upgradeable contracts and registered to a CyberCertPrinter:
+Pluggable metadata extensions for each security type, deployed as independent upgradeable contracts and registered to a LedgerEntryToken contract:
 
 | Extension | Security Type |
 |---|---|
@@ -97,8 +103,9 @@ Pluggable metadata extensions for each security type, deployed as independent up
 |---|---|
 | **BaseTransferHook** | Common base for cyberSCRIP transfer restriction hooks. |
 | **WhitelistTransferHook** | Restricts cyberSCRIP transfers to whitelisted addresses. |
-| **ToggleTransferHook** | Per cyberCERT transfer toggling by the issuer, with a configurable default. |
-| **MetalexIssuerFeeHook** | Uniswap v4 hook for *LiquiLeX* AMM pools. Splits swap fees between MetaLeX and the issuer at configured BPS, enabling cyberSCRIP / stablecoin pools that pay the issuer onchain on every trade. |
+| **MetalexIssuerFeeHook** | Uniswap v4 hook for *LiquiLeX* AMM pools. Takes a fixed 1% of each swap and splits it equally between MetaLeX and the issuer. MetaLeX can switch its own half off permanently, and the issuer's half continues. Nobody can raise the fee. Not deployed yet. |
+
+Delivery of a cyberCERT needs no hook for an on/off switch. The issuer opens it on the LedgerEntryToken contract, for all tokens (`setGlobalTransferable`) or for one token (`setTokenTransferable`); either one is enough. It is off by default. A change to the holder of record has its own switch, which is also off by default.
 
 ### Conditions
 
@@ -119,7 +126,7 @@ All contracts use **BorgAuth** role based access control with multi-authority re
 
 ### Upgrade Model
 
-All contracts use UUPS upgradeable proxies (with beacon proxies for CyberCertPrinter and CyberScrip instances) and ERC-7201 namespaced storage. Upgrades use a co-approval system: MetaLeX publishes new implementations, but each cyberCORP independently opts in. No unilateral pushes, no forced migrations. An issuer can stay on its original contracts indefinitely. This keeps MetaLeX in the role of protocol developer and steward rather than a securities intermediary with admin keys over the issuer's stock ledger. See [`ownership-and-upgradeability.md`](./ownership-and-upgradeability.md) for the full model.
+All contracts use UUPS upgradeable proxies (with beacon proxies for LedgerEntryToken and CyberScrip instances) and ERC-7201 namespaced storage. Upgrades use a co-approval system: MetaLeX publishes new implementations, but each cyberCORP independently opts in. No unilateral pushes, no forced migrations. An issuer can stay on its original contracts indefinitely. This keeps MetaLeX in the role of protocol developer and steward rather than a securities intermediary with admin keys over the issuer's stock ledger. See [`ownership-and-upgradeability.md`](./ownership-and-upgradeability.md) for the full model.
 
 ---
 
@@ -129,7 +136,7 @@ The protocol's defining architectural innovation is a dual-token model that reso
 
 **cyberCERTs (ERC-721)** are *Ledger Entry Tokens*. Each token is an entry on the entity's onchain register of holders, encoding all information required by the relevant governing law: holder name, unit count (shares, membership interest units, partnership interest units, or fund interest units), class and series, restriction legends, endorsement history, authorized signatures, acquisition price, and governing agreement URIs. NFT transfer alone does not change registered ownership. Metadata must be explicitly mutated through the IssuanceManager, maintaining the distinction between token possession and registered ownership that corporate, LLC, partnership, and fund law requires.
 
-**cyberSCRIPs (ERC-20)** are fungible tokens generated from cyberCERTs via `scripifyCert()` and convertible back via `convertScripToCert()`. They are the DeFi composable layer: usable in AMMs (including LiquiLeX pools), lending protocols, vesting contracts, and as collateral. cyberSCRIPs are not wrappers or derivatives. They are securities in scrip form (DGCL §155 in the Delaware corp case, or the analogous contractual or statutory authority under the entity's governing law), with limited contingent rights specified in their Terms of Service and a deterministic in-protocol tieback to the cyberCERTs they were minted from. Every circulating cyberSCRIP traces, through the protocol's own logic, to a specific cyberCERT on the authoritative register.
+**cyberSCRIPs (ERC-20)** are fungible tokens generated from cyberCERTs via `scripifyCert()` and convertible back via `convertScripToCert()`. They are the DeFi composable layer: usable in AMMs, lending protocols, vesting contracts, and as collateral. cyberSCRIPs are not wrappers or derivatives. They are securities in scrip form (DGCL §155 in the Delaware corp case, or the analogous contractual or statutory authority under the entity's governing law), with limited contingent rights specified in their Terms of Service and a deterministic in-protocol tieback to the cyberCERTs they were minted from. Every circulating cyberSCRIP traces, through the protocol's own logic, to a specific cyberCERT on the authoritative register.
 
 The plain English version: a cyberCERT is your interest in the entity as it lives in the official records (a share of stock, an LLC membership interest, an LP unit, a fund interest, etc.). A cyberSCRIP is what you can trade or post as collateral when you do not need to be registered as a holder of record at that moment. Both are the same security in different forms, with bidirectional conversion always available.
 
@@ -142,7 +149,7 @@ The plain English version: a cyberCERT is your interest in the entity as it live
 - **Minimum presentment amount.** Configurable minimum scrip quantity for de-scripification.
 - **Two recertification paths.** Existing registered holders de-scripify directly onto their existing cyberCERTs without further approval. New holders must first receive registration approval (with stockholder name, certificate details, and officer signature pre-set by the issuer), after which presentment mints a fresh cyberCERT with the approved metadata.
 - **Scripified Share Pool.** ERC-4626 style vault accounting tracks each registered holder's scripified units, with proportional withdrawal on de-scripification.
-- **Granular admin renunciation.** Force transfer, force burn, freeze, and blocklist powers each have independent, permanent disable toggles.
+- **Granular admin renunciation.** Force transfer, force burn, and freeze powers each have independent, permanent disable toggles.
 
 ---
 
@@ -159,7 +166,7 @@ Onchain primary fundraising. Issuers configure rounds with raise caps, ticket si
 Post negotiation settlement for secondary trades of fund interests, LLC membership interests, LP units, private company stock, and other private securities, across US and non-US jurisdictions. Counterparty discovery and bilateral negotiation happen wherever they happen (a partner platform's portal, direct introduction, broker matchmaking); cyberTRADE handles compliance verification, agreement execution, escrow, and atomic settlement. Two settlement paths are supported:
 
 - **Registered ledger path.** Edits to the existing cyberCERT (or burn-and-mint with new metadata) under issuer approval, with full holder cap, accreditation, qualified purchaser, and jurisdiction gating as configured per entity.
-- **Scrip path.** Settlement at the cyberSCRIP layer with deferred descripification, including the AMM native variant powered by LiquiLeX.
+- **Scrip path.** Settlement at the cyberSCRIP layer with deferred descripification, including the AMM native variant through LiquiLeX, which is not available yet.
 
 ### ACE (Asset Conversion to Equity)
 
@@ -167,7 +174,7 @@ Live at [ace.metalex.tech](https://ace.metalex.tech). Powered by `PumpCorpFactor
 
 ### LiquiLeX
 
-AMM native secondary liquidity for cyberSCRIPs. Uniswap v4 pools paired against stablecoins, with the `MetalexIssuerFeeHook` routing swap fees to MetaLeX and the issuer at configured rates. Two compliance models are supported: a whitelisted pool (full credential check on every swap via LeXcheX) and an open pool with compliance gated at the descripification boundary, optionally with a lighter zkPassport gate at the swap layer for sanctions and Reg S screening.
+AMM native secondary liquidity for cyberSCRIPs, in Uniswap v4 pools with the `MetalexIssuerFeeHook`. The hook takes a fixed 1% of each swap and splits it equally between MetaLeX and the issuer. No LeXcheX or zkPassport check runs on swaps. The cyberSCRIP's own transfer rules apply to each transfer, and compliance conditions run at descripification. LiquiLeX pools are not available yet: MetaLeX has not deployed the hook on any chain.
 
 ### cyberSign
 

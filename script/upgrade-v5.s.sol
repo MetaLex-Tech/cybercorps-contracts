@@ -26,7 +26,8 @@ interface IUUPS {
 ///         - `DeployBuildersScript`: the certificate URI builder and image builder, switched in one call.
 ///         - `DeployExtensionsV2Script`: the live V1 and V2 certificate extensions.
 ///         - `DeployExtensionsV3Script`: the V3 extensions.
-///         - `DeploySecondaryConditionsScript`: the secondary-trading condition singletons.
+///         - `DeploySecondaryConditionsScript`: the secondary-trading condition singletons and the
+///           HolderLimitTracker.
 /// @dev Run this on each production chain, or on a testnet as a rehearsal. A re-run does only the work
 ///      that is still open, so it can also bring a chain with an older or partial deployment up to date.
 ///      The recorded contracts come in their first version. The parts then upgrade them to the current code.

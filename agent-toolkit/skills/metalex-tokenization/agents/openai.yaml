@@ -1,0 +1,4 @@
+interface:
+  display_name: "MetaLeX Tokenization"
+  short_description: "Before and after quantities for the same position"
+  default_prompt: "Use $metalex-tokenization to review a fictional example and identify missing evidence."
