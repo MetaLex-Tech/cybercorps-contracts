@@ -410,8 +410,18 @@ contract ZKPassportEligibilityConditionTest is Test {
     }
 
     function test_RejectsTooManyCountries() public {
-        string[] memory countries = new string[](251);
-        for (uint256 i = 0; i < 251; i++) {
+        string[] memory maxAllowed = new string[](200);
+        for (uint256 i = 0; i < 200; i++) {
+            uint8 b0 = uint8(0x41 + (i / 676));
+            uint8 b1 = uint8(0x41 + ((i / 26) % 26));
+            uint8 b2 = uint8(0x41 + (i % 26));
+            maxAllowed[i] = string(abi.encodePacked(b0, b1, b2));
+        }
+        address deployed = factory.deployCondition(_allowRules(maxAllowed, 0, false), bytes32(0));
+        assertEq(ZKPassportEligibilityCondition(deployed).getAllowedNationalities().length, 200);
+
+        string[] memory countries = new string[](201);
+        for (uint256 i = 0; i < 201; i++) {
             uint8 b0 = uint8(0x41 + (i / 676));
             uint8 b1 = uint8(0x41 + ((i / 26) % 26));
             uint8 b2 = uint8(0x41 + (i % 26));

@@ -156,6 +156,7 @@ contract DeployZKPassportEligibilityConditionPageTest is Test {
                     "deployed Sepolia sampleCondition must match page"
                 );
                 assertEq(ZKPassportEligibilityCondition(sampleCond).MAX_MAX_VALIDITY_PERIOD(), 365 days);
+                assertEq(ZKPassportEligibilityCondition(sampleCond).MAX_COUNTRIES(), 200);
             }
 
             // Hardening check: prove embedded condition bytecode enforces the full maxValidityPeriod Sybil lock.

@@ -60,7 +60,8 @@ contract ZKPassportEligibilityCondition is BaseCondition, BorgAuthACL, IZKPasspo
     // Deterministic verifier address from ZKPassport docs.
     address public constant DEFAULT_ZKPASSPORT_VERIFIER = 0x1D000001000EFD9a6371f4d90bB8920D5431c0D8;
     uint8 public constant MAX_MINIMUM_AGE = 99;
-    uint256 public constant MAX_COUNTRIES = 250;
+    // Matches ZKPassport's circuit limit (COUNTRY_LIST_LENGTH = 200; 600 bytes / 3-byte code).
+    uint256 public constant MAX_COUNTRIES = 200;
     uint256 public constant MAX_MAX_VALIDITY_PERIOD = 365 days;
 
     IZKPassportVerifier public verifier;
