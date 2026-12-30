@@ -57,6 +57,8 @@ interface ISafeProxyFactory {
 /// contracts at their canonical addresses, so unit tests need no fork. The code comes from
 /// test/res/safe-canonical-runtime.json. On a fork of a chain that has them, `install` is not needed.
 library SafeTestLib {
+    address internal constant SINGLETON_150 = 0xFf51A5898e281Db6DfC7855790607438dF2ca44b;
+    address internal constant FALLBACK_HANDLER_150 = 0x3EfCBb83A4A7AfcB4F68D501E2c2203a38be77f4;
     address internal constant SINGLETON_141 = 0x41675C099F32341bf84BFc5382aF534df5C7461a;
     address internal constant FALLBACK_HANDLER_141 = 0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99;
     address internal constant SINGLETON_130 = 0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552;
@@ -75,6 +77,12 @@ library SafeTestLib {
         vm.etch(FALLBACK_HANDLER_130, vm.parseJsonBytes(json, ".contracts.fallbackHandler130.code"));
         vm.etch(PROXY_FACTORY, vm.parseJsonBytes(json, ".contracts.proxyFactory141.code"));
         vm.etch(SIGN_MESSAGE_LIB, vm.parseJsonBytes(json, ".contracts.signMessageLib141.code"));
+    }
+
+    function install150(Vm vm) internal {
+        string memory json = vm.readFile("test/res/safe-canonical-runtime.json");
+        vm.etch(SINGLETON_150, vm.parseJsonBytes(json, ".contracts.singleton150.code"));
+        vm.etch(FALLBACK_HANDLER_150, vm.parseJsonBytes(json, ".contracts.fallbackHandler150.code"));
     }
 
     function deploy(address[] memory owners, uint256 threshold, uint256 saltNonce) internal returns (address) {
