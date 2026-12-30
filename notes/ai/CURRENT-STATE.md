@@ -20,6 +20,9 @@ have one. Do not assume another checkout's files are present here.
 
 ## Shared tasks
 
+- [Signatures from Safes and other contract wallets](tasks/contract-wallet-signatures.md): December 24; review and
+  real-Safe tests on top of PR #230, with an [upgrade plan](../plans/contract-wallet-signatures-upgrade-plan.md);
+  owner review pending, no live deployment.
 - [Vesting schedules and milestones](tasks/vesting-schedules-and-milestones.md): specification for MetaVesT awards, 2026-12-24; design review and owner approval pending, no contract code.
 - [Control agreement encumbrances](tasks/control-agreement-encumbrance.md): specification revised for v5 and legally reviewed (revision 3), 2026-12-23; contract implementation awaits owner approval.
 - [SAFE LET image upgrade scripts](tasks/safe-let-image-upgrade.md): November 11;

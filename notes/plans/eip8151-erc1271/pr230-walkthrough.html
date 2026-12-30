@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PR walkthrough: ERC-1271 signers and EIP-7851 accounts</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ebf5);--mut:light-dark(#4a5065,#9aa3bd);--co:light-dark(#1240e0,#7d9bff);--zone:light-dark(#eef2ff,#141b33);--line:light-dark(#c9d1ea,#2a3356);--ok:light-dark(#0a7a4f,#4fd39a);--okz:light-dark(#e3f6ec,#0f2a1f);--red:light-dark(#d92d20,#ff6b5e);--redz:light-dark(#fdecea,#2e1412);--yel:light-dark(#8a5a00,#ffd36b);--yelz:light-dark(#fff4cc,#2e2508)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.strip{background:var(--co);color:#fff;padding:10px max(5vw,16px);font:600 14px/1.3 "Space Grotesk",sans-serif}
+.strip .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}
+.wrap{max-width:1080px;margin:0 auto}
+.band{padding:36px max(5vw,16px)}
+.band.zone{background:var(--zone)}
+h1{font:700 clamp(26px,4vw,38px)/1.15 "Space Grotesk",sans-serif;margin:0 0 12px;max-width:26ch}
+h2{font:600 24px/1.2 "Space Grotesk",sans-serif;margin:0 0 10px}
+h3{font:600 18px/1.25 "Space Grotesk",sans-serif;margin:0 0 6px}
+p,li{max-width:78ch}
+.lead{font-size:18px;color:var(--mut)}
+.mut{color:var(--mut)}
+code{font:500 0.88em/1.3 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:9px 8px;text-align:left;vertical-align:top}
+thead th{font-size:13px;color:var(--mut);font-weight:600}
+td small{display:block;color:var(--mut);font-size:13px}
+td.k{background:var(--yelz);color:var(--yel);font-weight:600}
+td.c{background:var(--okz);color:var(--ok);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:14px}
+.card{border:1px solid var(--line);border-radius:6px;padding:16px;background:var(--bg)}
+.card .f{font:500 13px ui-monospace,Menlo,monospace;color:var(--co);display:block;margin-bottom:4px;overflow-wrap:anywhere}
+.card ul{padding-left:1.1em;margin:8px 0 0}
+.card li{margin:3px 0}
+.card.wide{grid-column:1/-1}
+.card table{font-size:14px;margin-top:10px}
+.step{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--co);color:#fff;font:700 14px "Space Grotesk",sans-serif;margin-right:8px;vertical-align:middle}
+.look{border-left:5px solid var(--co);background:var(--zone);padding:10px 14px;margin:10px 0 0;font-size:15px}
+.look b{display:block}
+.assume{border-left:5px solid var(--yel);background:var(--yelz);padding:12px 16px;margin:16px 0 0;max-width:none}
+.assume b{display:block}
+.gap{border-left:5px solid var(--red);background:var(--redz);padding:10px 14px;margin:8px 0;max-width:none}
+.gap b{display:block}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px 32px}
+ol.walk{list-style:none;padding:0;margin:0}
+ol.walk>li{padding:22px 0;border-top:1px solid var(--line);max-width:none}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:3px;background:var(--zone);color:var(--co);margin-left:6px;vertical-align:middle}
+.tag.b{background:var(--yelz);color:var(--yel)}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+<div class="strip"><div class="wrap"><span>PR walkthrough · branch feat/eip8151-erc1271</span><span>3 commits, e9316730 · 12b7b233 · b87074d7, on develop 1b6f4a6f</span></div></div>
+
+<section class="band"><div class="wrap">
+<h1>Signature checks accept ERC-1271 and stop trusting a migrated EOA's old key</h1>
+<p class="lead">Before this PR, every MetaLeX signature check uses ECDSA only. This PR lets the signer's code decide the check. It also lets a round owner replace the officer's stored round signature when the old one stops working. Two later commits move LeXcheXMinter to the same rule and fix MTLX1-17. <b>This is future-proof work and does not change existing signers' behaviour. It assumes that future post-quantum accounts will use the ERC-1271 interface.</b></p>
+
+<h2 style="margin-top:28px">Why the change</h2>
+<div class="two">
+<div>
+<p><b>EIP-7851</b> (Draft) lets an EOA turn off its ECDSA key. Its code changes from <code>0xef0100 || delegate</code> (EIP-7702) to <code>0xef0101 || delegate</code>. Calls to the account still run the delegate's code. The key cannot send transactions, but <code>ecrecover</code> still recovers it.</p>
+<p><b>EIP-8151</b> (Draft) makes <code>ecrecover</code> return nothing when the recovered address has code that is not empty and not <code>0xef0100</code>. So with both EIPs, the old key fails everywhere.</p>
+</div>
+<div>
+<p>Before this PR, ECDSA-only checks cause three problems:</p>
+<ul>
+<li><b>Stall:</b> with both EIPs, a migrated officer or party cannot sign. A stored officer signature also fails at its next check, so a live round stops.</li>
+<li><b>Post-quantum gap:</b> with EIP-7851 alone, the retired key still signs in our contracts.</li>
+<li><b>No contract signers:</b> a Safe or smart wallet cannot sign at all.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<section class="band zone"><div class="wrap">
+<h2>The new rule: the signer's code selects the check</h2>
+<p>All changed checks go through one function, <code>EIP712Lib.isValidSignatureNow</code>. It reads the code at the expected signer address.</p>
+<div class="scroll"><table>
+<thead><tr><th>Code at the signer</th><th>Who has it</th><th>Check after PR</th><th>Same as EIP-8151?</th></tr></thead>
+<tbody>
+<tr><td>None</td><td>Plain EOA</td><td class="k">ECDSA</td><td>Yes: ecrecover works</td></tr>
+<tr><td><code>0xef0100 || delegate</code></td><td>EIP-7702 EOA</td><td class="k">ECDSA, then ERC-1271<small>ERC-1271 runs the delegate's code on the account.</small></td><td>Yes: ecrecover works</td></tr>
+<tr><td><code>0xef0101 || delegate</code></td><td>EIP-7851 EOA, key off</td><td class="c">ERC-1271 only</td><td>Yes: ecrecover fails</td></tr>
+<tr><td>Other code</td><td>Safe, smart wallet</td><td class="c">ERC-1271 only</td><td>Yes: no key</td></tr>
+</tbody>
+</table></div>
+<p class="mut" style="font-size:14px">The EIP-7702 row needs its own ECDSA step. OpenZeppelin's <code>SignatureChecker</code> sends any account with code to ERC-1271 (OZ issue #5707), and an EIP-7702 account keeps its key. For all other rows the function calls <code>SignatureChecker</code> unchanged.</p>
+<p class="assume"><b>Assumption: a migrated EOA's delegate code implements ERC-1271.</b>EIP-7851 does not require this. If the code does not implement it, the account cannot sign through our contracts after this PR. In the registry only, a registry delegate can still sign for it. Before this PR, under EIP-7851 alone, the old key still signed. So in that one case the PR removes a path that worked.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Walkthrough, in review order</h2>
+<ol class="walk">
+
+<li>
+<h3><span class="step">1</span>The rule: <code>src/libs/EIP712Lib.sol</code></h3>
+<p>New <code>isValidSignatureNow(signer, digest, signature)</code> and <code>isEIP7702Designator(code)</code>. <code>verifySignature</code> now calls <code>isValidSignatureNow</code>, so every existing caller gets the new rule.</p>
+<div class="look"><b>Check this</b>
+<code>isEIP7702Designator</code> must match exactly 23 bytes that start with <code>0xef0100</code>. It must return false for <code>0xef0101</code>. If it matched both, a migrated EOA's old key would pass again.</div>
+<div class="look"><b>Behaviour change</b>
+Before, <code>verifySignature</code> used <code>ECDSA.recover</code> and reverted with <code>ECDSAInvalidSignature</code> on a malformed signature. Now it returns false, and each caller reverts with its own error.</div>
+</li>
+
+<li>
+<h3><span class="step">2</span>The callers</h3>
+<div class="cards">
+<div class="card"><span class="f">src/CyberAgreementRegistry.sol</span>
+Three copies of "recover, compare to party, compare to delegate" become one function, <code>CyberAgreementBound.signedBySignerOrDelegate</code>. It runs in this order:
+<ul><li>the party, through <code>isValidSignatureNow</code></li><li>then the registry delegate, if one is set and not expired, through <code>isValidSignatureNow</code></li></ul>
+Used by <code>signContract*</code>, <code>voidContractFor</code> and the evidence signature. The digests do not change, so the signer stays in the signed data (MTLX1-37 fix). The delegate can now also be a contract that signs through ERC-1271.</div>
+<div class="card"><span class="f">src/ParentCoFactory.sol</span>
+The escrow officer loop used <code>recover</code> and compared the result to each officer's <code>eoa</code>. Now it calls <code>isValidSignatureNow</code> for each officer. A malformed signature now ends in the not-found path, not in an ECDSA revert.</div>
+<div class="card"><span class="f">src/libs/CorpFactoryMetadataLib.sol, src/PumpCorpFactory.sol</span>
+<code>recoverSigner</code> is removed. <code>isValid</code> calls <code>isValidSignatureNow</code> for the officer. <code>PumpCorpFactory</code> now uses <code>isValid</code>, and <code>CyberCorpFactory</code> already did. This is the officer's deployment metadata signature, which is the MTLX1-26 fix. The signed data does not change.</div>
+<div class="card wide"><span class="f">Checks that change with no diff in their own lines</span>
+<p style="margin:4px 0 0">These checks already called <code>EIP712Lib.verifySignature</code> before this PR. Their lines do not change, so the diff does not show them. But <code>verifySignature</code> now calls <code>isValidSignatureNow</code> in place of <code>ECDSA.recover</code>, so each of these checks now follows the new rule. Review them as changed code.</p>
+<p style="margin:8px 0 0">For each one, the change is the same:</p>
+<ul>
+<li>A contract signer (Safe, smart wallet) can now pass. Before, it always failed.</li>
+<li>A 7702 EOA's delegate code can now pass for the EOA. Before, only the EOA's own key passed.</li>
+<li>An EIP-7851 EOA's old key now fails, even without EIP-8151.</li>
+<li>A malformed signature now gives the check's own error. Before, it reverted with <code>ECDSAInvalidSignature</code>.</li>
+</ul>
+<div class="scroll"><table>
+<thead><tr><th>Check</th><th>Who signs</th><th>What it protects</th></tr></thead>
+<tbody>
+<tr><td><code>RoundManager</code> round creation, through <code>RoundManagerStorage.verifyEscrowedSignature</code></td><td>The authority officer</td><td>The round terms (<code>EscrowedSignatureData</code>)</td></tr>
+<tr><td><code>RoundManagerStorage.restoreSignedEndTime</code></td><td>The authority officer, signature already stored</td><td>That the restored end time is the one the officer signed</td></tr>
+<tr><td><code>CyberAgreementRegistry.signContractWithEscrow</code> with an attestation</td><td>The escrow signer, for example the round officer, in the finalizer's domain</td><td>The party's assent that the finalizer records. RoundManager calls it at each allocation and FCFS submit with the stored round signature.</td></tr>
+<tr><td><code>SecondaryTradeStorage.postOffer</code></td><td>The offeror</td><td>The offeror's agreement signature (<code>offerorAgreementSig</code>)</td></tr>
+<tr><td><code>SecondaryTradeStorage._verifyForAuth</code></td><td>The user that a relayer acts for (<code>forAddr</code>)</td><td>The relayer versions of <code>postOffer</code>, <code>cancelOffer</code>, <code>acceptOffer</code> and <code>voidSecondaryTradeAgreement</code></td></tr>
+</tbody></table></div>
+<p class="mut" style="margin:8px 0 0;font-size:14px">The escrow attestation row is why <code>renewEscrowedSignature</code> exists. The registry checks the stored round signature again at each allocation, so a signature that stops working stops the round.</p></div>
+</div>
+</li>
+
+<li>
+<h3><span class="step">3</span>Round officer signature renewal: <code>RoundManager.renewEscrowedSignature</code><span class="tag">new owner function</span></h3>
+<p>The officer signs the round terms once, at round creation. RoundManager stores that signature and uses it again later:</p>
+<ul>
+<li>At each allocation and FCFS submit, the registry checks it again through the escrow attestation.</li>
+<li>Each cert gets it through <code>addIssuerSignature</code>.</li>
+</ul>
+<p>If the officer migrates under EIP-7851 and EIP-8151, or a Safe officer changes its signers, the stored signature fails at the next check, and the round stops. <code>renewEscrowedSignature(roundId, signature)</code> lets the owner store a new officer signature. It also emits <code>EscrowedSignatureRenewed</code>.</p>
+<div class="look"><b>Check this</b>
+The new signature must verify for <code>round.authorityOfficer</code> over the same <code>EscrowedSignatureData</code>, with the signed end time (<code>_signedEndTime</code>), not the current end time. So the owner cannot change the terms or the officer. The signature also must not be empty, as at round creation (<code>RoundManager.sol:273</code>): each later cert carries it as the issuer's signature, and a Safe can accept empty bytes for a hash that its owners approved on chain. The struct is the same, so MTLX1-24 (the signature does not cover the agreement body) stays as it was.</div>
+<div class="look"><b>Note</b>
+Certs issued before the renewal keep the old signature. Certs issued after it carry the new one.</div>
+</li>
+
+<li>
+<h3><span class="step">4</span>Size refactor: <code>setRoundEndTime</code> and <code>closeRoundNow</code><span class="tag b">no behaviour change</span></h3>
+<p>The two bodies moved, unchanged, into external functions in <code>RoundManagerStorage</code>, so that RoundManager stays under the EIP-170 limit with the new function. <code>RoundManagerStorage</code> now declares the two events too, with the same signatures as <code>IRoundManager</code>. Sizes after the PR:</p>
+<div class="scroll"><table style="max-width:560px">
+<thead><tr><th>Contract</th><th>Runtime size</th><th>Margin to 24,576 B</th></tr></thead>
+<tbody>
+<tr><td>RoundManager</td><td>24,462 B</td><td>114 B</td></tr>
+<tr><td>RoundManagerStorage</td><td>24,399 B</td><td>177 B</td></tr>
+<tr><td>CyberAgreementRegistry</td><td>22,296 B</td><td>2,280 B</td></tr>
+<tr><td>CyberAgreementBound</td><td>14,094 B</td><td>10,482 B</td></tr>
+</tbody></table></div>
+</li>
+
+<li>
+<h3><span class="step">5</span>LeXcheXMinter names its authority: <code>12b7b233</code><span class="tag">ABI change</span></h3>
+<p>Before, <code>requestMint</code> and <code>requestRenewal</code> recovered the authority from the signature with ECDSA and then checked <code>ADMIN_ROLE</code> for the recovered address. An ERC-1271 signer has no address to recover, so the caller now passes it: both functions take <code>address authority</code> before <code>authoritySignature</code>.</p>
+<p><code>_checkAuthority</code> checks <code>ADMIN_ROLE</code> for <code>authority</code> first, then calls <code>EIP712Lib.isValidSignatureNow</code>. So only an admin's code runs in the signature check.</p>
+<div class="look"><b>Check this</b>
+The mint digest (<code>AuthorityData</code>) does not change, so an admin EOA signs mints as before. The caller must now send the admin's address. In the webapp, <code>useSignAndMint.ts</code> calls <code>requestMint</code> and must ship with the upgrade, because the selector changed.</div>
+<div class="look"><b>Error changes</b>
+A non-admin authority still reverts with <code>BorgAuth_NotAuthorized</code>. An admin authority with another key's signature, or with malformed bytes, now reverts with <code>InvalidSignature</code>.</div>
+</li>
+
+<li>
+<h3><span class="step">6</span>Renewal authorizations are single-use and token-bound: <code>b87074d7</code><span class="tag">MTLX1-17</span></h3>
+<p>Before, <code>requestRenewal</code> accepted the authority's mint signature again, with no token, no deadline and no use record. The token owner could replay an old authorization to renew again or to move the expiry back. The fix follows the Hexens remediation:</p>
+<ul>
+<li><b>Token-bound:</b> renewal signs a new type, <code>RenewalAuthorityData</code>, with <code>tokenId</code> and <code>deadline</code>. A mint signature or a signature for another token fails.</li>
+<li><b>Deadline:</b> the signature works until <code>deadline</code> (<code>RenewalDeadlinePassed</code>).</li>
+<li><b>Single-use:</b> the minter records each used digest in <code>usedRenewalAuthorizations</code> (<code>RenewalAuthorizationUsed</code>).</li>
+<li><b>Forward only:</b> the new expiry must be later than the current one (<code>ExpiryNotLater</code>).</li>
+</ul>
+<div class="look"><b>Check this</b>
+Storage: slots 0 to 7 do not change. The mapping takes slot 8 from <code>__gap</code>, which goes from 42 to 41. The admin paths (<code>requestRenewalFor</code>, <code>requestMintFor</code>, <code>adminMintFor</code>) do not change, and <code>requestRenewalFor</code> can still set an earlier expiry.</div>
+<div class="look"><b>Note</b>
+The deadline check runs before the role check. So a non-admin authority with a passed deadline reverts with <code>RenewalDeadlinePassed</code>. Renewal signatures made before the upgrade use the old type and stop working. No webapp code calls <code>requestRenewal</code>.</div>
+</li>
+
+<li>
+<h3><span class="step">7</span>Tests and reports</h3>
+<div class="scroll"><table>
+<thead><tr><th>File</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td><code>test/EIP712LibTest.t.sol</code><small>10 tests</small></td><td>The rule table above: plain EOA, migrated account, EIP-7702 account (own key and delegate ERC-1271), contract without ERC-1271, malformed signature, and <code>isEIP7702Designator</code> for <code>0xef0100</code> and <code>0xef0101</code>.</td></tr>
+<tr><td><code>test/CyberAgreementRegistryTest.t.sol</code><small>5 new tests</small></td><td>A migrated party signs with its new key and not its old key, voids with its new key, and its EOA registry delegate still signs. An EIP-7702 party signs with its own key.</td></tr>
+<tr><td><code>test/RoundManagerEscrowedSignatureRenewalTest.t.sol</code><small>9 tests</small></td><td>After renewal, a migrated officer's round allocates and FCFS submits. Renewal keeps the signed end time. An EIP-7702 officer needs no renewal. Renewal reverts with the old key, with changed terms, with an empty signature (officer code that accepts empty bytes), for a non-owner and for an unknown round.</td></tr>
+<tr><td><code>test/LexChexMinterTest.t.sol</code><small>32 tests</small></td><td>A coverage map in the file header. Authority: key mismatch, malformed signature, contract or migrated admin with its new key and not its old key, EIP-7702 admin with its own key. MTLX1-17: a mint signature cannot renew, an old authorization cannot move the expiry back, reuse, another token, past deadline, at deadline, equal expiry, and the admin path that can set an earlier expiry. Each guard was removed in turn, and a test failed each time. One input changed: <code>testRequestRenewal</code> now renews to a later expiry, because an equal expiry is rejected.</td></tr>
+<tr><td><code>test/libs/MigratedAccount.sol</code></td><td>Test helper. Foundry cannot etch <code>0xef0101</code> code (<code>Unsupported Eip7702 version</code>), so the tests put an ERC-1271 contract at the account. A separate pure test covers the <code>0xef0101</code> byte check.</td></tr>
+<tr><td><code>notes/plans/eip8151-erc1271/*.html</code></td><td>Two background reports: the EIP-8151 protection layers and the registry signer scenarios (which signatures the registry accepts for each party and delegate profile, before and after the PR).</td></tr>
+</tbody></table></div>
+</li>
+</ol>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>What needs a new deployment after this PR</h2>
+<p>We built <code>develop</code> (<code>1b6f4a6f</code>) and this branch with the release compiler settings and no metadata (<code>--no-metadata</code>), and compared the runtime bytecode of all 105 contracts in <code>src/</code>. Eight changed in the first commit. The two LeXcheXMinter commits add LeXcheXMinter. DealManager's own bytecode did not change, but it links <code>SecondaryTradeStorage</code>. That library changed, so it gets a new CREATE2 address, and DealManager's linked bytecode changes with it.</p>
+<div class="scroll"><table>
+<thead><tr><th>Contract</th><th>Why it changes</th><th>How it goes live</th><th>Chains</th></tr></thead>
+<tbody>
+<tr><td><code>CyberAgreementBound</code><small>linked library</small></td><td><code>signedBySignerOrDelegate</code>, <code>EIP712Lib</code></td><td>New library address, linked into the new registry implementation</td><td>All core chains</td></tr>
+<tr><td><code>CyberAgreementRegistry</code><small>proxy</small></td><td>Calls the new library; <code>EIP712Lib</code> for the escrow attestation</td><td>New implementation and proxy upgrade (<code>UpgradeCoreScript.upgradeCyberAgreementRegistry</code>), sent by the MetaLeX Safe</td><td>All core chains</td></tr>
+<tr><td><code>RoundManagerStorage</code><small>linked library</small></td><td><code>renewEscrowedSignature</code>, moved end-time functions, <code>EIP712Lib</code></td><td>New library address, linked into the new RoundManager implementation</td><td>All core chains</td></tr>
+<tr><td><code>RoundManager</code><small>per-company proxy</small></td><td>New function; links the new library</td><td>New reference implementation on <code>RoundManagerFactory</code>. New RoundManagers get it. <b>Each existing RoundManager owner must upgrade on their own</b>: <code>_authorizeUpgrade</code> is <code>onlyOwner</code> and accepts only the factory's reference implementation.</td><td>All core chains</td></tr>
+<tr><td><code>SecondaryTradeStorage</code><small>linked library</small></td><td><code>EIP712Lib</code> (offeror and relayer signatures)</td><td>New library address, linked into the new DealManager implementation</td><td>All core chains</td></tr>
+<tr><td><code>DealManager</code><small>per-company proxy</small></td><td>Its own code is the same. It links the new <code>SecondaryTradeStorage</code>.</td><td>New reference implementation on <code>DealManagerFactory</code>. <b>Each existing DealManager owner must upgrade on their own</b>, as for RoundManager.</td><td>All core chains</td></tr>
+<tr><td><code>CyberCorpFactory</code><small>proxy</small></td><td><code>CorpFactoryMetadataLib.isValid</code> (deployment metadata signature)</td><td>New implementation and proxy upgrade, last in <code>UpgradeCoreScript</code></td><td>All core chains</td></tr>
+<tr><td><code>PumpCorpFactory</code><small>proxy</small></td><td><code>CorpFactoryMetadataLib.isValid</code></td><td>New implementation and proxy upgrade in <code>UpgradeCoreScript</code></td><td>Base only</td></tr>
+<tr><td><code>LeXcheXMinter</code><small>proxy</small></td><td>Named authority, ERC-1271, MTLX1-17 renewal rules (commits 2 and 3)</td><td>New implementation and proxy upgrade (<code>UpgradeCoreScript</code>, <code>upgradeProxy(core.lexchexAuth, …)</code>). The webapp's <code>requestMint</code> call must ship at the same time.</td><td>Ethereum, Base, Arbitrum, Robinhood, Ethereum Sepolia, Base Sepolia</td></tr>
+<tr><td><code>ParentCoFactory</code><small>Umia proxy</small></td><td>Escrow officer check through <code>isValidSignatureNow</code></td><td>Not in <code>UpgradeCoreScript</code>. Umia's partner factory upgrades through its own Safe batch, not the MetaLeX Safe or deployer.</td><td>Ethereum, Ethereum Sepolia, Base Sepolia</td></tr>
+</tbody></table></div>
+<p class="mut" style="font-size:14px;margin-top:10px">No change: <code>RoundManagerFactory</code>, <code>DealManagerFactory</code> (only their reference implementation setting changes), <code>CyberCorp</code>, <code>IssuanceManager</code>, the cert printers, the conditions and the extensions. <code>UpgradeCoreScript</code> already skips an implementation whose code did not change.</p>
+<p class="look"><b>Rollout note</b>A company that does not upgrade its RoundManager or DealManager keeps working: its officers and investors sign with ECDSA as before, and the upgraded registry accepts those signatures. It only lacks ERC-1271 signers and <code>renewEscrowedSignature</code>. The registry upgrade applies to every company at once. The RoundManager upgrade applies only to companies that opt in. A company that has not upgraded keeps ECDSA-only round creation, and it has no <code>renewEscrowedSignature</code>. If its officer migrates under EIP-7851, the upgraded registry rejects the stored ECDSA round signature at the next allocation, and the round stops until the company upgrades and renews. A company whose officer plans to migrate must upgrade its RoundManager first.</p>
+</div></section>
+
+<section class="band zone"><div class="wrap">
+<h2>What the PR does not cover</h2>
+<div class="gap"><b>A registry delegate that is an EOA keeps ECDSA alive for its party.</b>A party that turned off its key can still be signed for by its delegate's ECDSA key. The party closes this path with <code>revokeDelegation</code>. <code>test_migratedPartyDelegateSigns</code> shows it.</div>
+<div class="gap"><b>Legacy <code>signContractWithEscrow</code> checks no signature.</b>The registry keeps it only for allowlisted MetaDAO and Umia factories. The task record links this accepted risk to MTLX1-24. The PR does not change it.</div>
+<div class="gap"><b>ERC-1271 is read at signing time only.</b>The registry records the signature. If the account later stops approving it, the record stays. Only the round's stored signature is checked again, which is why renewal exists.</div>
+<p style="margin-top:14px"><b>Decision for the reviewer:</b> a repo memory note says "ECDSA first, then ERC-1271". This PR checks the code first and uses ECDSA first only for EIP-7702 accounts. That order is required: ECDSA first would let a migrated EOA's old key pass under EIP-7851 alone.</p>
+</div></section>
+
+<section class="band"><div class="wrap two">
+<div>
+<h2>Verification</h2>
+<p>Unit tests, local, no fork:<br><code>forge test --use solc:0.8.28 --via-ir --optimize --optimizer-runs 15 --nmc '(ForkTest|AdhocTest)'</code><br>1,711 passed, 0 failed, at <code>b87074d7</code>.</p>
+<p>Fork tests did not run: no <code>RPC_URL_*</code> endpoint was set. Run them before merge.</p>
+<p>No independent external review yet.</p>
+</div>
+<div>
+<h2>Audit history</h2>
+<p class="mut" style="font-size:14px">Hexens report, Jul–Aug 2026 (<code>audits/</code>), and the task record <code>notes/ai/tasks/finalizer-escrow-sig-verification.md</code>.</p>
+<ul>
+<li><b>MTLX1-26</b> (Low, Fixed), round authorization reused through a factory with weaker metadata validation: the fix is the officer's metadata signature. This PR changes how <code>CorpFactoryMetadataLib.isValid</code> checks it, not what it signs. The regression tests in <code>test/FactoryRoundAuthReplayPOC.t.sol</code> pass.</li>
+<li><b>MTLX1-37</b> (Low, Fixed), a shared delegate's signature replayed for another party: the registry refactor keeps the digest. <code>test_RevertIf_delegateSignatureReplayedForAnotherParty</code> passes.</li>
+<li><b>MTLX1-24</b> (Low, Acknowledged), the officer signature does not bind the agreement terms: renewal signs the same struct, so the residual stays as it was. The legacy escrow call is also linked to it, and it is not changed.</li>
+<li><b>MTLX1-17</b> (Medium, Acknowledged), stale LeXcheXMinter authority signatures can be replayed: <code>b87074d7</code> fixes it on the owner's decision. The recorded response still says Acknowledged.</li>
+</ul>
+</div>
+</div></section>
+</body>
+</html>

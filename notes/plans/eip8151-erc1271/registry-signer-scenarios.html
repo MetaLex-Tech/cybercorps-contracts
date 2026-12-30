@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registry signer scenarios</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering review of one check order
+   IDEA a datasheet for the registry's signature check: a wiring diagram, then the truth table
+   PICTURE the check chain, party first, registry delegate second, with accept and reject rails
+   COLOUR white ground, black ink, cobalt lead, green for accept, one red accent for the risk
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT cobalt strip, title, full-width chain; then set panels, truth table, entry-point rows, findings */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ebf5);--mut:light-dark(#4a5065,#9aa3bd);--co:light-dark(#1240e0,#7d9bff);--zone:light-dark(#eef2ff,#141b33);--line:light-dark(#c9d1ea,#2a3356);--ok:light-dark(#0a7a4f,#4fd39a);--okz:light-dark(#e3f6ec,#0f2a1f);--no:light-dark(#6b7080,#8a90a3);--noz:light-dark(#f2f3f6,#161a26);--red:light-dark(#d92d20,#ff6b5e);--redz:light-dark(#fdecea,#2e1412);--yel:light-dark(#8a5a00,#ffd36b);--yelz:light-dark(#fff4cc,#2e2508)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,3.5vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.strip{background:var(--co);color:#fff;padding:10px max(5vw,16px);font:600 14px/1.3 "Space Grotesk",sans-serif}
+.strip .wrap{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:space-between}
+h1,h2{font-family:"Space Grotesk",sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);max-width:22ch}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:10px;max-width:40ch}
+p{margin:.5em 0;max-width:72ch}
+.lead{font-size:17px;margin-top:14px}
+.mut{color:var(--mut)}
+.scroll{overflow-x:auto}
+figure{margin:20px 0 0}
+figcaption{color:var(--mut);font-size:14px;margin-top:8px;max-width:80ch}
+svg text{font-family:Inter,system-ui,sans-serif}
+.chain{min-width:820px;width:100%;height:auto;display:block}
+.zone{background:var(--zone)}
+.sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-top:18px}
+.set{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px}
+.set h3{font:600 16px/1.25 "Space Grotesk",sans-serif;margin:0 0 6px}
+.set svg{width:100%;height:auto;display:block}
+.set .out{font-size:14px;margin:6px 0 0}
+.out s{color:var(--red)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:9px 8px;text-align:left;vertical-align:top}
+th{font-weight:600}
+thead th{font-size:13px;color:var(--mut);vertical-align:bottom}
+td.y{background:var(--okz);color:var(--ok);font-weight:600}
+td.q{background:var(--yelz);color:var(--yel);font-weight:600}
+td.blk{background:var(--redz);color:var(--red);font-weight:600}
+td.n{background:var(--noz);color:var(--no)}
+td.w{background:var(--redz);color:var(--red);font-weight:600;box-shadow:inset 5px 0 0 var(--red)}
+th small,td small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.assume{border-left:5px solid var(--yel);background:var(--yelz);padding:12px 16px;margin:16px 0 0;max-width:none}
+.assume b{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:10px 0 4px;max-width:none}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.sw{width:16px;height:16px;border-radius:3px;display:inline-block;flex:none;border:1px solid var(--line)}
+.sw.q{background:var(--yelz);border-color:var(--yel)}
+.sw.blk{background:var(--redz);border-color:var(--red)}
+.sw.w{background:var(--redz);border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}
+.sw.y{background:var(--okz);border-color:var(--ok)}
+.sw.n{background:var(--noz)}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,540px),1fr));gap:20px 28px;margin-top:12px}
+h3.th{font:600 18px/1.2 "Space Grotesk",sans-serif;margin:0 0 6px}
+.pv{font-size:13px}
+.pv th,.pv td{padding:6px 7px;border:1px solid var(--line)}
+.pv tbody th{white-space:nowrap}
+.pv td{min-width:78px}
+.pv td span{display:block;white-space:nowrap}
+td.x{color:var(--mut);font-weight:400;background:repeating-linear-gradient(135deg,transparent 0 6px,var(--noz) 6px 12px)}
+.sw.x{background:repeating-linear-gradient(135deg,transparent 0 3px,var(--line) 3px 6px)}
+.rows{margin-top:16px;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:minmax(0,1.3fr) auto minmax(0,1.6fr);gap:8px 18px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.row code{font:500 14px/1.3 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.row .who{display:block;color:var(--mut);font-size:13px}
+.chips{display:flex;gap:4px}
+.chips i{font-style:normal;width:30px;height:30px;border-radius:4px;display:grid;place-items:center;font:600 14px "Space Grotesk",sans-serif;background:var(--noz);color:var(--no);border:1px solid var(--line)}
+.chips i.on{background:var(--co);color:#fff;border-color:var(--co)}
+.row .note{font-size:14px}
+ol.find{padding-left:1.3em;margin:14px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:6px 36px}
+ol.find li{padding:6px 0}
+ol.find b{display:block}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:0 6px;border-radius:3px;background:var(--zone);color:var(--co);margin-right:4px}
+.tag.r{background:var(--redz);color:var(--red)}
+@media(max-width:700px){.row{grid-template-columns:minmax(0,1fr) auto}.row .note{grid-column:1/-1}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td,.stack th{display:flow-root;border:0;padding:4px 6px;padding-inline-start:9em}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-8.5em;color:var(--mut);font-weight:400}.stack th{padding-inline-start:6px}}
+</style>
+</head>
+<body>
+<div class="strip"><div class="wrap"><span>CyberAgreementRegistry · signature checks</span><span>Proposed changes · PR #230</span></div></div>
+
+<section class="band"><div class="wrap">
+<h1>Who can sign after a wallet migration?</h1>
+<p class="lead">Migrating a party’s wallet does not revoke its registry delegate. For ordinary agreement signatures, the registry checks the party (P) first. If that fails, it checks P’s active delegate (D). Either can approve the same message independently.</p>
+<p>Wallet code and registry delegation serve different purposes. EIP-7702 lets an externally owned account (EOA) run code and keep its ECDSA key. EIP-7851 disables that key. P separately appoints D in the registry. <b>D’s own ECDSA key may still work for P.</b></p>
+<p class="assume"><b>Before migration, check D and test the new wallet.</b>Read <code>getDelegation(P)</code>. An expiry of zero means the grant never expires. Under PR #230, a migrated wallet must approve signatures through ERC-1271. EIP-7851 does not require this support. Without it, P needs an active D for ordinary signing. D cannot substitute for a round officer, a ParentCo officer or a deployment metadata signer.</p>
+
+<figure>
+<div class="scroll">
+<svg class="chain" viewBox="0 0 980 380" role="img" aria-label="Check chain: the party check runs first, then the registry delegate gate, then the delegate check. Any pass accepts. A missing or expired delegate, or a failed delegate check, rejects.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g style="color:var(--ink)">
+<rect x="170" y="14" width="785" height="40" rx="6" fill="var(--okz)" stroke="var(--ok)"/>
+<text x="562" y="39" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ok)">Signature check passed</text>
+<rect x="170" y="326" width="785" height="40" rx="6" fill="var(--redz)" stroke="var(--red)"/>
+<text x="562" y="351" text-anchor="middle" font-size="14" font-weight="600" fill="var(--red)">Rejected: SignatureVerificationFailed</text>
+
+<rect x="10" y="155" width="130" height="80" rx="6" fill="var(--zone)" stroke="var(--line)"/>
+<text x="75" y="188" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Signature</text>
+<text x="75" y="206" text-anchor="middle" font-size="13" fill="currentColor">for party P</text>
+<line x1="140" y1="195" x2="168" y2="195" stroke="currentColor" stroke-width="1.5" marker-end="url(#ah)"/>
+
+<g id="boxP">
+<rect x="170" y="90" width="330" height="210" rx="8" fill="var(--bg)" stroke="var(--co)" stroke-width="2"/>
+<text x="186" y="116" font-size="14" font-weight="700" fill="var(--co)">First: check the party (P)</text>
+<rect x="184" y="130" width="300" height="46" rx="4" fill="var(--zone)"/>
+<text x="194" y="150" font-size="13" font-weight="600" fill="currentColor">EIP-7702 delegation</text>
+<text x="194" y="167" font-size="13" fill="currentColor">① ECDSA recovers P, else ② ERC-1271 on P</text>
+<rect x="184" y="182" width="300" height="46" rx="4" fill="var(--zone)"/>
+<text x="194" y="202" font-size="13" font-weight="600" fill="currentColor">No code</text>
+<text x="194" y="219" font-size="13" fill="currentColor">① ECDSA recovers P</text>
+<rect x="184" y="234" width="300" height="46" rx="4" fill="var(--zone)"/>
+<text x="194" y="254" font-size="13" font-weight="600" fill="currentColor">Other code (Safe, migrated EOA)</text>
+<text x="194" y="271" font-size="13" fill="currentColor">② ERC-1271 on P, ECDSA not tried</text>
+</g>
+<line x1="335" y1="90" x2="335" y2="56" stroke="var(--ok)" stroke-width="1.5" marker-end="url(#ah)" style="color:var(--ok)"/>
+<text x="343" y="77" font-size="13" fill="var(--ok)">passes</text>
+
+<line x1="500" y1="195" x2="518" y2="195" stroke="currentColor" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="502" y="186" font-size="12" fill="var(--mut)">fails</text>
+<rect x="520" y="160" width="84" height="70" rx="6" fill="var(--bg)" stroke="currentColor"/>
+<text x="562" y="186" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Delegate D</text>
+<text x="562" y="203" text-anchor="middle" font-size="12" fill="currentColor">set and not</text>
+<text x="562" y="218" text-anchor="middle" font-size="12" fill="currentColor">expired?</text>
+<line x1="604" y1="195" x2="623" y2="195" stroke="currentColor" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="606" y="186" font-size="12" fill="var(--mut)">yes</text>
+<line x1="562" y1="230" x2="562" y2="324" stroke="var(--red)" stroke-width="1.5" marker-end="url(#ah)" style="color:var(--red)"/>
+<text x="570" y="285" font-size="12" fill="var(--red)">no</text>
+
+<rect x="625" y="90" width="330" height="210" rx="8" fill="var(--bg)" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="641" y="116" font-size="14" font-weight="700" fill="currentColor">Then: check the registry delegate (D)</text>
+<rect x="639" y="130" width="300" height="46" rx="4" fill="var(--noz)"/>
+<text x="649" y="150" font-size="13" font-weight="600" fill="currentColor">EIP-7702 delegation</text>
+<text x="649" y="167" font-size="13" fill="currentColor">③ ECDSA recovers D, else ④ ERC-1271 on D</text>
+<rect x="639" y="182" width="300" height="46" rx="4" fill="var(--noz)"/>
+<text x="649" y="202" font-size="13" font-weight="600" fill="currentColor">No code</text>
+<text x="649" y="219" font-size="13" fill="currentColor">③ ECDSA recovers D</text>
+<rect x="639" y="234" width="300" height="46" rx="4" fill="var(--noz)"/>
+<text x="649" y="254" font-size="13" font-weight="600" fill="currentColor">Other code</text>
+<text x="649" y="271" font-size="13" fill="currentColor">④ ERC-1271 on D, ECDSA not tried</text>
+<line x1="790" y1="90" x2="790" y2="56" stroke="var(--ok)" stroke-width="1.5" marker-end="url(#ah)" style="color:var(--ok)"/>
+<text x="798" y="77" font-size="13" fill="var(--ok)">passes</text>
+<line x1="790" y1="300" x2="790" y2="324" stroke="var(--red)" stroke-width="1.5" marker-end="url(#ah)" style="color:var(--red)"/>
+<text x="798" y="317" font-size="12" fill="var(--red)">fails</text>
+</g>
+</svg>
+</div>
+<figcaption>PR #230: the registry reads each account’s code at verification time. It stops at the first successful check. It never follows D’s own registry delegation.</figcaption>
+</figure>
+</div></section>
+
+<section class="band zone"><div class="wrap">
+<h2>Signing options by wallet type under PR #230</h2>
+<p>The left circle shows how P can sign. The dashed circle shows what an active D can authorize. D’s wallet type determines which of ③ and ④ apply.</p>
+<div class="sets" id="sets"></div>
+<p class="mut" style="font-size:14px;margin-top:12px">Red highlights where D may still use an ECDSA key after P disables its own.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Which signatures will still work?</h2>
+<p>Find P’s row and D’s column. Use “No D” for absent, revoked or expired grants. Each line is sufficient on its own. “Key” means direct ECDSA verification. “Code” means the wallet’s <code>isValidSignature</code> approves the message through ERC-1271.</p>
+<p class="legend"><span><i class="sw q"></i>Accepts ECDSA directly</span><span><i class="sw y"></i>Code only. Check whether the wallet still accepts ECDSA.</span><span><i class="sw blk"></i>No valid signature for this check</span><span><i class="sw x"></i>Incompatible network rules</span></p>
+<div class="pair">
+<div><h3 class="th">Before: develop (ECDSA only)</h3><div class="scroll"><table class="pv" id="pvBefore"></table></div></div>
+<div><h3 class="th">Proposed: PR #230</h3><div class="scroll"><table class="pv" id="pvAfter"></table></div></div>
+</div>
+<p class="assume"><b>* Check ERC-1271 support separately for P and D.</b>Ignore any “Code” line if that wallet lacks ERC-1271. For example, if P and D both migrate and neither supports ERC-1271, neither can sign under PR #230. If only D supports it, D alone can sign until the grant ends.</p>
+<p class="mut" style="font-size:14px">“7851” means the network lacks EIP-8151. The old check can still recover the migrated account’s address from an ECDSA signature. With “7851 + 8151”, <code>ecrecover</code> returns nothing for that account. P and D share the same network.</p>
+</div></section>
+
+<section class="band zone"><div class="wrap">
+<h2>Who can submit each request?</h2>
+<p>Blue numbers show which checks can apply under PR #230. When all four are gray, the registry relies on the caller’s authority and skips the signature check.</p>
+<div class="rows" id="rows"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Migration and recovery checklist</h2>
+<ol class="find">
+<li><b><span class="tag r">Security</span>Remove unwanted signing authority.</b>If P’s wallet rejects a signature, the registry still checks D. To withdraw D’s authority immediately, P can call <code>revokeDelegation</code> or replace D with <code>setDelegation</code>. Confirm the result with <code>getDelegation(P)</code>.</li>
+<li><b>Check both wallets’ signing rules.</b>Under PR #230, EIP-7702 (<code>0xef0100</code>) lets the key sign even if the wallet code would refuse. EIP-7851 (<code>0xef0101</code>) removes direct key verification. ERC-1271 alone gives no post-quantum guarantee. Check which signatures each wallet accepts and who can change those rules.</li>
+<li><b>Test the wallet before relying on it.</b>Deploy the smart wallet first. The registry lacks ERC-6492 support for undeployed accounts. Test an agreement signature and confirm that P can call <code>setDelegation</code> from its own address.</li>
+<li><b>Test escrow separately.</b>For a round or deal, use the escrow signer’s signature in the finalizer’s EIP-712 domain. A successful agreement signature from D does not establish that the escrow signer can approve the attestation.</li>
+<li><b>Review finalizer access.</b>The registry owner controls the legacy escrow allowlist. An allowed factory can record consent without a signature when it serves as finalizer. Check who can upgrade that factory.</li>
+<li><b>After a signer change, check open rounds.</b>Existing agreement signatures stay recorded. RoundManager rechecks the officer’s stored signature for each investor agreement. If it fails, the company owner can call <code>renewEscrowedSignature</code> with a fresh officer signature over the same terms.</li>
+</ol>
+<p class="mut" style="font-size:14px">Hexens audit: MTLX1-24 (Low, Acknowledged) covers legacy escrow without a signature. MTLX1-26 (Low, Fixed) covers reuse of round authorization through another factory. PR #230 retains the officer’s metadata signature requirement.</p>
+</div></section>
+
+<script>
+{
+const kinds=[
+ {t:"EOA, no code",p:["P’s key ①"],d:true,out:"Without D, only P’s key can sign."},
+ {t:"EOA, EIP-7702",p:["P’s key ①","P’s code ②"],d:true,out:"P’s key works even if P’s code rejects the signature."},
+ {t:"EOA, EIP-7851",p:["P’s code ②"],d:true,warn:true,out:"The proposal stops direct use of P’s old key even without EIP-8151."},
+ {t:"EOA, EIP-7851 + EIP-8151",p:["P’s code ②"],d:true,warn:true,out:"The network also disables recovery of P’s address from the old key."},
+ {t:"Smart contract (e.g. Safe)",p:["P’s code ②"],d:true,out:"Without ERC-1271 support, P needs an active D."}
+];
+const bub=(cx,r,items,cls)=>{
+ const st=cls==="warn"?'fill="var(--redz)" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="5 4"':cls==="off"?'fill="none" stroke="var(--line)" stroke-dasharray="5 4"':cls==="d"?'fill="var(--noz)" stroke="currentColor" stroke-dasharray="5 4"':'fill="var(--zone)" stroke="var(--co)" stroke-width="2"';
+ const col=cls==="off"?"var(--no)":"currentColor";
+ const lines=items.length?items:["none"];
+ const y0=104-(lines.length-1)*9;
+ return `<circle cx="${cx}" cy="98" r="${r}" ${st}/>`+lines.map((s,i)=>`<text x="${cx}" y="${y0+i*18}" text-anchor="middle" font-size="12" font-weight="${items.length?600:400}" fill="${!items.length?'var(--no)':s.red?'var(--red)':col}">${s.t||s}</text>`).join('');
+};
+document.getElementById('sets').innerHTML=kinds.map(k=>`<div class="set"><h3>${k.t}</h3><svg viewBox="0 0 260 186" role="img" aria-label="${k.t}: party path ${k.p.join(', ')||'none'}; delegate path ${k.d?'D signers steps 3 and 4':'not possible'}" style="color:var(--ink)">
+<rect x="4" y="4" width="252" height="178" rx="10" fill="none" stroke="var(--line)"/>
+<text x="14" y="22" font-size="12" fill="var(--mut)">accepted for P</text>
+${bub(72,58,k.p,k.p.length?"p":"off")}
+${bub(190,54,[{t:"D’s key ③",red:k.warn},"D’s code ④"],k.warn?"warn":"d")}
+<text x="72" y="172" text-anchor="middle" font-size="12" fill="var(--mut)">party path</text>
+<text x="190" y="172" text-anchor="middle" font-size="12" fill="var(--mut)">delegate path</text>
+</svg><p class="out">${k.out}</p></div>`).join('');
+
+const prof=[["none","EOA, no code","EOA"],["7702","EOA, 7702","7702"],["7851","EOA, 7851","7851"],["both","EOA, 7851 + 8151","7851 + 8151"],["sc","Smart contract","Contract"]];
+const keyOK=(x,after)=>x==="none"||x==="7702"||(x==="7851"&&!after);
+const codeOK=(x,after)=>after&&x!=="none";
+const net=x=>x==="7851"?"a":x==="both"?"b":"";
+const pv=after=>{
+ const dcols=[["nod","No D"]].concat(prof.map(q=>[q[0],q[2]]));
+ const head=`<thead><tr><th>P \\ D</th>${dcols.map(d=>`<th>${d[1]}</th>`).join('')}</tr></thead>`;
+ const body=prof.map(pp=>{
+  const p=pp[0];
+  return `<tr><th>${pp[1]}</th>`+dcols.map(dd=>{
+   const d=dd[0];
+   if(net(p)&&net(d)&&net(p)!==net(d)) return `<td class="x">Cannot occur</td>`;
+   const it=[];
+   if(keyOK(p,after)) it.push(["① P's key",1]);
+   const mig=x=>x==="7851"||x==="both";
+   if(codeOK(p,after)) it.push(["② P's code"+(mig(p)?"*":""),0]);
+   if(d!=="nod"&&keyOK(d,after)) it.push(["③ D's key",1]);
+   if(d!=="nod"&&codeOK(d,after)) it.push(["④ D's code"+(mig(d)?"*":""),0]);
+   const ec=it.some(i=>i[1]);
+   const c=!it.length?"blk":ec?"q":"y";
+   return `<td class="${c}">${it.length?it.map(i=>`<span>${i[0]}</span>`).join(''):'None'}</td>`;
+  }).join('')+`</tr>`;
+ }).join('');
+ return head+`<tbody>${body}</tbody>`;
+};
+document.getElementById('pvBefore').innerHTML=pv(false);
+document.getElementById('pvAfter').innerHTML=pv(true);
+
+/** @type {[string, string, number[], string][]} */
+const eps=[
+ ["signContract","P",[1,1,1,1],"P submits a signature from P or D. If the agreement names a finalizer, P must be that finalizer."],
+ ["signContractFor","the finalizer, or anyone if none is set",[1,1,1,1],"P or D signs for P."],
+ ["signContractWithEvidenceFor, createBoundContractAndSignFor","any relayer",[1,1,1,1],"P or D signs the evidence when supplied. Creation without evidence uses the ordinary agreement signature."],
+ ["voidContractFor","any caller except the finalizer",[1,1,1,1],"P or D signs a void request for this agreement and party."],
+ ["voidContractFor","the agreement’s finalizer",[0,0,0,0],"The finalizer can submit a void request for each party without collecting signatures."],
+ ["signContractWithEscrow + EscrowAttestation","the agreement’s finalizer",[1,1,0,0],"Only the escrow signer can approve the attestation. D cannot sign on its behalf."],
+ ["signContractWithEscrow, legacy","an allowlisted agreement finalizer",[0,0,0,0],"The registry records consent without checking a signature."]
+];
+document.getElementById('rows').innerHTML=eps.map(e=>`<div class="row"><div><code>${e[0]}</code><span class="who">${e[1]}</span></div><div class="chips" aria-label="steps run: ${e[2].map((x,i)=>x?i+1:null).filter(Boolean).join(', ')||'none'}">${e[2].map((x,i)=>`<i class="${x?'on':''}">${'①②③④'[i]}</i>`).join('')}</div><div class="note">${e[3]}</div></div>`).join('');
+}
+</script>
+</body>
+</html>

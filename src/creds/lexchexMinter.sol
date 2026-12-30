@@ -47,10 +47,9 @@ import "../libs/auth.sol";
 import "./lexchex.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {EIP712Lib} from "../libs/EIP712Lib.sol";
 
 contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
-    using ECDSA for bytes32;
     using SafeERC20 for IERC20;
 
     // Domain information
@@ -58,6 +57,9 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
     string public version;
     bytes32 public DOMAIN_SEPARATOR;
     bytes32 public AUTHORITY_TYPEHASH;
+    bytes32 public constant RENEWAL_AUTHORITY_TYPEHASH = keccak256(
+        "RenewalAuthorityData(uint256 tokenId,uint256 uuid,address owner,string investorName,string investorType,string investorJurisdiction,string investorContact,uint256 mintPrice,uint256 expiry,address paymentToken,uint256 deadline)"
+    );
     address public auth;
 
     // Errors
@@ -68,6 +70,9 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
     error AccreditationDoesNotExist();
     error AccreditationVoided();
     error RequestOwnerMismatch();
+    error RenewalDeadlinePassed();
+    error RenewalAuthorizationUsed();
+    error ExpiryNotLater();
 
     // Events
     event MintRequested(address indexed requester, uint256 mintPrice, bytes32 agreementId);
@@ -79,9 +84,11 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
     address public lexchex;
     address public dealRegistry;
     address public treasury;
+    /// @notice Renewal authorizations already used, by their EIP-712 digest.
+    mapping(bytes32 => bool) public usedRenewalAuthorizations;
 
-    // Upgrade notes: Reduced gap to account for new variables (50 - 7 - 1 = 42)
-    uint256[42] private __gap;
+    // Upgrade notes: Reduced gap to account for new variables (50 - 8 - 1 = 41)
+    uint256[41] private __gap;
 
     struct MintRequest {
         uint256 uuid;
@@ -149,10 +156,11 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
         address[] memory _parties,
         string[][] memory _partyValues,
         bytes memory agreementSignature,  // Signature for the agreement
+        address authority,                 // Admin who signed the authority data
         bytes memory authoritySignature    // Signature from authority for verification
     ) external returns (bytes32 agreementId, uint256 tokenId) {
         // 1. Verify authority signature is from an admin using EIP-712
-        _verifyAuthoritySignature(request, authoritySignature);
+        _verifyAuthoritySignature(request, authority, authoritySignature);
 
         // 2. Handle payment using safeTransferFrom
         if (request.mintPrice > 0) {
@@ -313,13 +321,22 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
         emit MintCompleted(request.owner, tokenId, bytes32(0));
     }
 
+    /// @notice Renews token `tokenId` with an admin's signed renewal authorization.
+    /// @dev The authorization names the token and has a deadline. It works once, and only moves the
+    /// expiry later. So nobody can replay an old authorization to set a holder's expiry back (MTLX1-17).
     function requestRenewal(
         MintRequest calldata request,
         uint256 tokenId,
+        uint256 deadline,
+        address authority,
         bytes memory authoritySignature
     ) external {
-        // 1. Verify authority signature is from an admin using EIP-712
-        _verifyAuthoritySignature(request, authoritySignature);
+        // 1. Verify the renewal authorization: an admin signed it, it is not past its deadline, and it is unused
+        if (block.timestamp > deadline) revert RenewalDeadlinePassed();
+        bytes32 digest = _hashRenewalTypedData(request, tokenId, deadline);
+        _checkAuthority(authority, digest, authoritySignature);
+        if (usedRenewalAuthorizations[digest]) revert RenewalAuthorizationUsed();
+        usedRenewalAuthorizations[digest] = true;
 
         // get the accreditation
         Accreditation memory acc = LeXcheX(lexchex).accreditations(tokenId);
@@ -337,6 +354,7 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
         if (LeXcheX(lexchex).ownerOf(tokenId) != request.owner) {
             revert RequestOwnerMismatch();
         }
+        if (request.expiry <= acc.expiryDate) revert ExpiryNotLater();
 
         // Note an expired token could still be renewed
 
@@ -405,8 +423,11 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
         emit RenewalCompleted(request.owner, tokenId, acc.agreementId);
     }
 
+    /// @notice Reverts unless `authority` is an admin and `signature` is valid for `authority` over the
+    /// request's authority data. An admin with code signs through ERC-1271.
     function _verifyAuthoritySignature(
         MintRequest memory request,
+        address authority,
         bytes memory signature
     ) internal view {
         // Create AuthorityData struct for signature verification
@@ -422,14 +443,44 @@ contract LeXcheXMinter is Initializable, UUPSUpgradeable, BorgAuthACL {
             paymentToken: request.paymentToken
         });
 
-        // Hash the data according to EIP-712
-        bytes32 digest = _hashTypedDataV4(data);
+        _checkAuthority(authority, _hashTypedDataV4(data), signature);
+    }
 
-        // Recover the signer address
-        address recoveredSigner = digest.recover(signature);
+    /// @notice Reverts unless `authority` is an admin and `signature` is valid for `authority` over `digest`.
+    function _checkAuthority(address authority, bytes32 digest, bytes memory signature) internal view {
+        // Check the role first, so only an admin's code runs in the signature check
+        BorgAuth(auth).onlyRole(BorgAuth(auth).ADMIN_ROLE(), authority);
+        if (!EIP712Lib.isValidSignatureNow(authority, digest, signature)) revert InvalidSignature();
+    }
 
-        // Check if the recovered signer is at least an admin
-        BorgAuth(auth).onlyRole(BorgAuth(auth).ADMIN_ROLE(), recoveredSigner);
+    /// @notice The EIP-712 digest of a renewal authorization for token `tokenId`.
+    function _hashRenewalTypedData(MintRequest memory request, uint256 tokenId, uint256 deadline)
+        internal
+        view
+        returns (bytes32)
+    {
+        return keccak256(
+            abi.encodePacked(
+                "\x19\x01",
+                DOMAIN_SEPARATOR,
+                keccak256(
+                    abi.encode(
+                        RENEWAL_AUTHORITY_TYPEHASH,
+                        tokenId,
+                        request.uuid,
+                        request.owner,
+                        keccak256(bytes(request.investorName)),
+                        keccak256(bytes(request.investorType)),
+                        keccak256(bytes(request.investorJurisdiction)),
+                        keccak256(bytes(request.investorContact)),
+                        request.mintPrice,
+                        request.expiry,
+                        request.paymentToken,
+                        deadline
+                    )
+                )
+            )
+        );
     }
 
     function _hashTypedDataV4(AuthorityData memory data) internal view returns (bytes32) {
