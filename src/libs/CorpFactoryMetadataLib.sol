@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity 0.8.28;
 
-import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {EIP712Lib} from "./EIP712Lib.sol";
 import {CompanyOfficer, CyberCertData} from "../CyberCorpConstants.sol";
 
 /// @notice Officer authorization over the deployment metadata of a corp-and-round deployment.
@@ -143,28 +143,15 @@ library CorpFactoryMetadataLib {
         return keccak256(abi.encodePacked("\x19\x01", domainSep, structHash));
     }
 
-    /// @notice Recovers the signer of the deployment metadata.
-    /// @dev Reverts through ECDSA on a malformed signature. Use isValid to get a plain false.
-    function recoverSigner(
-        string memory domainName,
-        address verifyingContract,
-        RoundSupplementalData memory data,
-        bytes memory signature
-    ) internal view returns (address) {
-        return ECDSA.recover(digest(domainName, verifyingContract, data), signature);
-    }
-
     /// @notice True when `signature` is the officer's signature over the deployment metadata.
-    /// @dev tryRecover, so a malformed signature is a plain false. The caller supplies the bytes,
-    /// and every rejection reason gets the same answer.
+    /// @dev A malformed signature is a plain false. The caller supplies the bytes, and every rejection
+    /// reason gets the same answer.
     function isValid(
         string memory domainName,
         address verifyingContract,
         RoundSupplementalData memory data,
         bytes memory signature
     ) internal view returns (bool) {
-        (address recovered, ECDSA.RecoverError err, ) =
-            ECDSA.tryRecover(digest(domainName, verifyingContract, data), signature);
-        return err == ECDSA.RecoverError.NoError && recovered == data.officer.eoa;
+        return EIP712Lib.isValidSignatureNow(data.officer.eoa, digest(domainName, verifyingContract, data), signature);
     }
 }

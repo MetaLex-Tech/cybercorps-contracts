@@ -16,7 +16,7 @@
 * [Law Firm Space](webapp/law-firms.md)
 * [Agentic transactions](webapp/agentic-transactions.md)
 * [cyberSign](webapp/cybersign.md)
-* [cyberRAISE](webapp/cyberraise.md)
+* [cyberRaise](webapp/cyberraise.md)
 * [ACE](webapp/ace.md)
 * [For holders: your securities](webapp/holders.md)
 * [Your profile](webapp/profile.md)
@@ -40,7 +40,7 @@
 
 * [Guides](how-to/README.md)
   * [Incorporate a cyberCORP](how-to/incorporate-a-cybercorp.md)
-  * [Run a cyberRAISE round](how-to/run-a-cyberraise-round.md)
+  * [Run a cyberRaise round](how-to/run-a-cyberraise-round.md)
   * [Issue a LET](how-to/issue-a-let.md)
   * [Configure BorgAuth roles](how-to/configure-roles.md)
   * [Restrict scrip and LET transfers](how-to/restrict-transfers.md)

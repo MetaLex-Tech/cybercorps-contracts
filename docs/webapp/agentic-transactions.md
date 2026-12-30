@@ -73,6 +73,26 @@ are archived with their revisions and evidence.
 
 ## Use an MCP client
 
+The MetaLeX company MCP server uses Streamable HTTP and OAuth at
+`https://cybercorps.metalex.tech/mcp`. An agent can use it to read your
+company records and prepare actions. You need a MetaLeX account.
+
+| Client | How to connect |
+| --- | --- |
+| Claude | Open **Customize**, then **Connectors**. Select **Add**, then **Add custom connector**, and paste the server URL. |
+| ChatGPT | On chatgpt.com, open **Plugins** and select the plus button, then **Add custom MCP server**. Paste the server URL, choose OAuth and create the plugin. |
+| Claude Code | Run `claude mcp add --transport http metalex https://cybercorps.metalex.tech/mcp`, then run `/mcp` and select `metalex` to sign in. |
+| Codex | Run `codex mcp add metalex --url https://cybercorps.metalex.tech/mcp`, then `codex mcp login metalex`. |
+
+The [MCP page](https://app.metalex.tech/mcp) has steps for Cursor, VS Code
+and Gemini CLI. It also lists your connected agents and lets you revoke
+them.
+
+When the client asks, sign in to MetaLeX and choose the permissions. Company
+records include holder, investor and signer details, so limit the connection
+to the companies the agent needs. An agent that can prepare actions can also
+see your existing proposals and the records an action uses.
+
 The MCP scopes `agentic-transactions:read` and
 `agentic-transactions:write` control report access and preparation.
 Separate scopes govern private documents and company data. The tools can

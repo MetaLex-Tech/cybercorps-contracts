@@ -4,7 +4,7 @@ description: One cap table for tokenized and untokenized positions, with AI-assi
 
 # The cap table
 
-The **capTable** item in the sidebar, or the **Cap Table** button in the
+The **capTable** item in the sidebar, or the **capTable** button in the
 [Tokenization Hub](tokenization-hub.md), opens the company's cap table.
 Positions tokenized as Ledger Entry Tokens (LETs), positions recorded only
 in the app, and beneficial holdings derived from scrip balances appear in
@@ -147,12 +147,14 @@ muted menus beside the **Securities status** link:
 | **+ Add position** | The position form in one click. Its arrow (▾) opens a menu with **Stakeholder** and **Position**. |
 | **Import** | **Import file (.csv / .xlsx / OCF)**, **Blank template (.csv)**, **Blank template (.xlsx)** |
 | **Compliance** | **409A / FMV**, **Rule 701**, **Option exercises (Form 3921)**, **83(b) elections**, **§219 stockholder list** (see [Cap table records, modeling and compliance](captable-tools.md)) |
-| **Export** | **CSV (.csv)**, **Excel (.xlsx)**, **OCF package (.zip)** |
+| **Export** | **Cap table backup (.csv)**, **Excel (.xlsx)**, **OCF package (.zip)** |
 | **More** | **Link wallets**, **Invitations**, **Token config**, **Reset ledger** |
 
 **Export** is disabled until the table has loaded. The two blank-template
-items and the three Export items download a file. Every other item opens
-its panel below the header, and the panel has its own close control.
+items and these three Export items download a file. When the table has
+LETs, **OCF package (.zip)** first opens a panel that compares them with
+the chain. Every other item opens its panel below the header, and the panel
+has its own close control.
 
 ## Stakeholders
 
@@ -171,7 +173,7 @@ belongs to one stakeholder at most.
 stakeholder. The app never emails it, so you send it through a channel
 you trust. The invitee connects a wallet and signs in with SIWE, which
 attaches the wallet to their record and opens their
-[My holdings](holders.md) portal. In the invitation panel, choose
+[My Holdings](holders.md) portal. In the invitation panel, choose
 **Expires after (days)** from 1–365 whole days; the default is 14. This also
 applies to welcome links. Changing the field does not change existing links;
 regenerating one revokes the previous link. Invite links created through
@@ -322,11 +324,11 @@ rows, and **Tokenize plan** mints one LET to the company for the full
 reserve, which you scripify to fund grants. A fully scripified reserve
 shows a "fully scripified" chip.
 
-If the class has no LET contract, the action reads **Create cert
-printer →** and takes you through class creation in the
+If the class has no LET contract, the action reads **Create LET
+contract →** and takes you through class creation in the
 [Tokenization Hub](tokenization-hub.md). If several LET contracts match
-the class and the line is linked to none, it reads **Choose cert
-printer →** and asks which one mints this class's LETs.
+the class and the line is linked to none, it reads **Choose LET
+contract →** and asks which one mints this class's LETs.
 
 ### Review LET setup and recovery
 
@@ -511,10 +513,21 @@ to proceed without a linked Board consent where permitted by the workflow.
 
 ## Exports
 
-The **Export** menu (**CSV (.csv)**, **Excel (.xlsx)** and **OCF package
-(.zip)**) exports the full table, history included. Each export records when it was generated, its
-record date if any, and the indexer block its onchain rows were read at
-and whether that block was final.
+The **Export** menu has **Cap table backup (.csv)**, **Excel (.xlsx)** and
+**OCF package (.zip)**. The `.csv` and `.xlsx` files keep closed positions
+and drafts. Each export records when it was generated, its record date if
+any, and the indexer block its onchain rows were read at and whether that
+block was final.
+
+The standard files of the OCF package have only issued positions that are
+still open. `MetaLeXReview.json`, in the same package, lists promised
+positions, positions with no recorded holder, and closed ones such as
+exercised, converted or terminated positions. Other cap table tools do not
+read that file, so they do not show those positions. The package leaves out
+drafts, scrip and closed positions of a type that OCF does not have. An
+open option goes out with its full grant, and the menu says how many units
+to subtract for exercises and for unvested units that ended with the
+service.
 
 The `.csv` and `.xlsx` always export and note gaps beside the affected
 rows. The OCF bundle and the record-date stockholder list are registered
@@ -606,7 +619,7 @@ reservation** releases an unsent one.
 The native Membership Interest fundraising flow uses protocol class 13,
 with its own verified runtime, Unit Class Record and legal-document
 requirements. It is separate from this existing CommonStock compatibility
-mapping. See [cyberRAISE](cyberraise.md). Neither route makes a holder a
+mapping. See [cyberRaise](cyberraise.md). Neither route makes a holder a
 member solely because a token exists.
 
 **Export this view (CSV)** uses rounded percentages, and **Export all

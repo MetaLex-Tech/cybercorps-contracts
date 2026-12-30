@@ -12,9 +12,9 @@ is the form they can use.
 
 ## Scrip can sit in pools, lending markets and vesting contracts
 
-A LiquiLeX pool on Uniswap v4 quotes scrip against USDC continuously, and
-its `MetalexIssuerFeeHook` splits swap fees between the issuer and MetaLeX,
-so the company earns a share of every swap in its own scrip. Like USDC,
+A LiquiLeX pool on Uniswap v4 would quote scrip against another token, such
+as USDC. Its `MetalexIssuerFeeHook` takes 1% of each swap and splits it
+equally between the company and MetaLeX. LiquiLeX pools are not available yet. Like USDC,
 scrip is an ERC-20 with optional compliance powers, so lending protocols
 that accept such tokens can list it as collateral. A standard ERC-20
 vesting or streaming contract handles scrip as long as the scrip's transfer
@@ -55,7 +55,7 @@ read the LET layer.
 
 | | Whitelisted pool | Open pool |
 |---|---|---|
-| Check on each swap | Transfer-hook whitelist (credentialed addresses only) | Optional zkPassport (sanctions, Reg S) |
+| Check on each swap | The scrip's transfer whitelist, by address. No credential or zkPassport check | None |
 | Who can hold LP positions | Whitelisted addresses only | Anyone |
 | Effect of trades on the register | None | None |
 | Gate at conversion into a LET | Standard | Standard, and the main compliance point |

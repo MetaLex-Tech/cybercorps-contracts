@@ -1,5 +1,5 @@
 ---
-description: Raise from a token community with a SAFE priced in its token, inside cyberRAISE
+description: Raise from a token community with a SAFE priced in its token, inside cyberRaise
 ---
 
 # ACE
@@ -9,7 +9,7 @@ sells a **tokenized SAFE** priced and paid in the project's community token,
 so members of the community become equity holders of the company behind the
 project.
 
-ACE runs inside [cyberRAISE](cyberraise.md) (`cyberraise.metalex.tech`),
+ACE runs inside [cyberRaise](cyberraise.md) (`cyberraise.metalex.tech`),
 and links to `ace.metalex.tech` redirect there. ACE rounds run on **Base**.
 
 ## What sets an ACE raise apart
@@ -19,12 +19,12 @@ and links to `ace.metalex.tech` redirect there. ACE rounds run on **Base**.
   which case funding involves bridging it between Solana and Base.
 * The deal paper is an **ACE SAFE**, in a Reg D and a Reg S variant.
 
-Round types, admission modes and escrow work as in any other cyberRAISE
+Round types, admission modes and escrow work as in any other cyberRaise
 round.
 
 ## Set up an ACE raise
 
-You create an ACE raise through the normal cyberRAISE flow: create your
+You create an ACE raise through the normal cyberRaise flow: create your
 cyberCORP if you don't have one, initialize the round (dates, ticket size,
 funding cap, round type, admission mode), and pick **ACE SAFE (Reg D)** or
 **ACE SAFE (Reg S)** as the ticket type. The final **SAFE Setup** step is
@@ -58,7 +58,7 @@ negotiated ticket (Reg D or Reg S). It also has **Manage zkPassport
 Overrides**, which appears on any round gated to non-U.S. persons, ACE or
 not.
 
-ACE tickets use the same ticket form as other cyberRAISE tickets. A new ACE
+ACE tickets use the same ticket form as other cyberRaise tickets. A new ACE
 raise creates a v5 company, where the ticket form first has you choose each
 security's class and set up its terms and LET contract. On a v3 or v4
 company the offer reuses or creates its LET contracts itself.
@@ -123,8 +123,8 @@ investor you would except from all of them.
    inside the investment form. If your Base balance is short, an in-page
    bridge card walks you through bridging (see
    [the Solana bridge](#the-solana-bridge)).
-5. **Track your holdings.** Your ACE SAFEs appear in the cyberRAISE
-   **Portfolio** with your other investments.
+5. **Track your holdings.** Your ACE SAFEs appear in **My Holdings**
+   with your other investments.
 
 ## The Solana bridge
 
@@ -183,4 +183,4 @@ writes to that condition contract.
 * **An ACE SAFE is a security.** It is a claim on the company, recorded as
   a LET.
 * **MetaLeX never holds your funds.** ACE uses the same onchain escrow as
-  the rest of cyberRAISE.
+  the rest of cyberRaise.

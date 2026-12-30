@@ -25,6 +25,8 @@ library CompanyGovernance {
         uint64 offerDeadline;
         uint256 openingPrinters;
         uint256 nominationId;
+        address formationFactory;
+        bytes32 roundTerms;
     }
 
     error InvalidSetup();

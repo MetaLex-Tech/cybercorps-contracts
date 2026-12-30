@@ -110,7 +110,10 @@ contract GovernancePreflight is Script {
         bytes32 version = keccak256(bytes(IVersionedComponent(installed).DEPLOY_VERSION()));
         if (
             version != keccak256(bytes(b.version))
-                || (version != keccak256("5") && version != keccak256("5.1") && version != keccak256("5.2"))
+                || (
+                    version != keccak256("5") && version != keccak256("5.1") && version != keccak256("5.2")
+                        && version != keccak256("5.3")
+                )
         ) {
             revert UnsupportedBuild(installed);
         }

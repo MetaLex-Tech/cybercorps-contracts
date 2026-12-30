@@ -12,6 +12,7 @@ isolate = false
 extra_output_files = ['abi']
 fs_permissions = [
     { access = "read-write", path = "./script/res" },
+    { access = "read", path = "./script/browser" },
     { access = "read", path = "./test/res" }
 ]
 

@@ -6,6 +6,7 @@ import {ERC1967Proxy} from "openzeppelin-contracts/proxy/ERC1967/ERC1967Proxy.so
 import {BorgAuth} from "../src/libs/auth.sol";
 import {CyberAgreementRegistry} from "../src/CyberAgreementRegistry.sol";
 import {CyberAgreementUtils} from "./libs/CyberAgreementUtils.sol";
+import {MigratedAccountLib} from "./libs/MigratedAccount.sol";
 import "../src/interfaces/ICyberAgreementRegistry.sol";
 
 contract CyberAgreementRegistryTest is Test {
@@ -692,6 +693,89 @@ contract CyberAgreementRegistryTest is Test {
         );
         vm.prank(signer);
         registry.signContract(agreementId, partyValues, signature, fillUnallocated, "");
+    }
+
+    /// @notice A party that turned off its ECDSA key (EIP-7851) signs through ERC-1271 with its new key
+    function test_migratedPartySignsWithNewKey() public {
+        (address newKey, uint256 newKeyPriv) = makeAddrAndKey("aliceNewKey");
+        bytes32 agreementId = _createLegacyContract(1, testParties, testPartyValues, "", block.timestamp + 10);
+        MigratedAccountLib.migrate(vm, alice, newKey);
+
+        bytes memory signature = _signFor(agreementId, testPartyValues[0], alice, newKeyPriv);
+        vm.prank(alice);
+        registry.signContract(agreementId, testPartyValues[0], signature, false, "");
+
+        assertTrue(registry.hasSigned(agreementId, alice), "alice should have signed");
+    }
+
+    /// @notice A party that turned off its ECDSA key (EIP-7851) cannot sign with that key
+    function test_RevertIf_migratedPartySignsWithOldKey() public {
+        (address newKey, ) = makeAddrAndKey("aliceNewKey");
+        bytes32 agreementId = _createLegacyContract(1, testParties, testPartyValues, "", block.timestamp + 10);
+        MigratedAccountLib.migrate(vm, alice, newKey);
+
+        bytes memory signature = _signFor(agreementId, testPartyValues[0], alice, alicePrivateKey);
+        vm.prank(alice);
+        vm.expectRevert(CyberAgreementRegistry.SignatureVerificationFailed.selector);
+        registry.signContract(agreementId, testPartyValues[0], signature, false, "");
+    }
+
+    /// @notice A party with an EIP-7702 delegation still signs with its own ECDSA key
+    function test_eip7702PartySignsWithOwnKey() public {
+        bytes32 agreementId = _createLegacyContract(1, testParties, testPartyValues, "", block.timestamp + 10);
+        MigratedAccountLib.delegate7702(vm, alice, address(0xdead));
+
+        _signAs(agreementId, testPartyValues[0], alice, alicePrivateKey, false);
+
+        assertTrue(registry.hasSigned(agreementId, alice), "alice should have signed");
+    }
+
+    /// @notice A migrated party's delegate can sign for it with the delegate's ECDSA key
+    function test_migratedPartyDelegateSigns() public {
+        (address newKey, ) = makeAddrAndKey("aliceNewKey");
+        bytes32 agreementId = _createLegacyContract(1, testParties, testPartyValues, "", block.timestamp + 10);
+        vm.prank(alice);
+        registry.setDelegation(chad, 0);
+        MigratedAccountLib.migrate(vm, alice, newKey);
+
+        bytes memory signature = _signFor(agreementId, testPartyValues[0], alice, chadPrivateKey);
+        vm.prank(alice);
+        registry.signContract(agreementId, testPartyValues[0], signature, false, "");
+
+        assertTrue(registry.hasSigned(agreementId, alice), "alice should have signed through chad");
+    }
+
+    /// @notice A migrated party voids with its new key
+    function test_migratedPartyVoidsWithNewKey() public {
+        (address newKey, uint256 newKeyPriv) = makeAddrAndKey("aliceNewKey");
+        bytes32 agreementId = _createLegacyContract(1, testParties, testPartyValues, "", block.timestamp + 10);
+        _signAs(agreementId, testPartyValues[0], alice, alicePrivateKey, false);
+        MigratedAccountLib.migrate(vm, alice, newKey);
+
+        vm.warp(block.timestamp + 11);
+        _requestVoid(agreementId, alice, newKeyPriv);
+
+        assertTrue(registry.isVoided(agreementId), "expired agreement should be voided");
+    }
+
+    function _signFor(bytes32 agreementId, string[] memory partyValues, address party, uint256 keyPriv)
+        private
+        view
+        returns (bytes memory)
+    {
+        return CyberAgreementUtils.signAgreementTypedData(
+            vm,
+            registry.DOMAIN_SEPARATOR(),
+            registry.SIGNATUREDATA_TYPEHASH(),
+            agreementId,
+            testLegalContractUri,
+            testGlobalFields,
+            testPartyFields,
+            testGlobalValues,
+            partyValues,
+            party,
+            keyPriv
+        );
     }
 
     /// @notice Creates a legacy two-party (alice, bob) agreement signed only by alice (the proposer)

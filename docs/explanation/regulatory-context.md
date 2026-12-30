@@ -29,8 +29,9 @@ a v5 company, cap scrip holders on the scrip itself (see
 Reg S covers offers and sales made outside the United States. The protocol
 supports
 it through `NonUSNationalityCondition`, which checks a zkPassport proof of
-non-US nationality, through Reg S agreement templates, and through LiquiLeX
-pools run either whitelisted or open with the matching gate.
+non-US nationality, and through Reg S agreement templates. That check runs
+where a company installs the condition, such as at issuance or at conversion
+into a LET. It does not run on swaps of scrip in an AMM pool.
 
 ## Secondary resales
 
@@ -55,7 +56,7 @@ onchain is still a security.
 In April 2026 SEC staff issued guidance on covered user interface providers
 (File No. 4-894), creating a safe harbor for front-end operators that meet
 its conditions. It bears on anyone operating a front end that helps
-investors find issuers or trade, such as cyberRAISE, cyberTRADE, LiquiLeX or
+investors find issuers or trade, such as cyberRaise, cyberTRADE, LiquiLeX or
 ACE front ends. The contracts behave the same whichever safe harbor a
 front-end operator relies on.
 

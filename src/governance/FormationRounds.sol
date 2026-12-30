@@ -3,7 +3,6 @@ pragma solidity 0.8.28;
 
 import {IClassEpochs, IGovernedCompany, IGovernedIssuance} from "../interfaces/ICorporateGovernance.sol";
 import {IGovernanceCheckpoints} from "../interfaces/ICorporateGovernance.sol";
-import {IRoundManager} from "../interfaces/IRoundManager.sol";
 
 import {CyberCertData} from "../CyberCorpConstants.sol";
 import {EIP712Lib} from "../libs/EIP712Lib.sol";
@@ -12,6 +11,16 @@ import {RoundTargets} from "./RoundTargets.sol";
 
 interface IBoundRound {
     function signedTargets(bytes32 roundId) external view returns (bytes32);
+}
+
+interface IFormationRoundExecutor {
+    function executeFormationRound(
+        bytes32 termsHash,
+        Round calldata draft,
+        address[] calldata printers,
+        uint256 minimum,
+        uint256 deadline
+    ) external returns (bytes32);
 }
 
 /// @dev Linked into the two deployment factories. Keep the issuer and every privileged target
@@ -122,10 +131,9 @@ library FormationRounds {
 
         delete _layout().pending[issuer];
         t.draft.escrowedSignature = officerSig;
-        IRoundManager rm = IRoundManager(auth.manager);
-        id = t.minimum == 0
-            ? rm.createRoundWithPrinters(t.draft, printers)
-            : rm.createRoundWithPrintersAndMinimum(t.draft, printers, t.minimum, t.deadline);
+        id = IFormationRoundExecutor(issuer).executeFormationRound(
+            auth.terms, t.draft, printers, t.minimum, t.deadline
+        );
         if (IBoundRound(auth.manager).signedTargets(id) != targets) revert InvalidRoundAuthorization();
         emit FormationRoundCreated(issuer, id, targets);
     }

@@ -75,7 +75,10 @@ import {
     MockUriBuilderForIM
 } from "./IssuanceManagerTest.t.sol";
 import {Test, Vm, console2} from "forge-std/Test.sol";
+import {SafeTestLib} from "./libs/SafeTestLib.sol";
 import {OfferorAgreementSigner} from "./libs/OfferorAgreementSigner.sol";
+import {SafeTestLib} from "./libs/SafeTestLib.sol";
+import {EIP712Lib} from "../src/libs/EIP712Lib.sol";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mocks
@@ -722,6 +725,39 @@ contract DealManagerSecondaryTradeTest is Test {
         return CyberAgreementUtils.signVoidAgreementTypedData(
             vm, registry.DOMAIN_SEPARATOR(), registry.VOIDSIGNATUREDATA_TYPEHASH(), agreementId, party, key
         );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // postOffer — signed by a real 2-of-3 Safe
+    // ─────────────────────────────────────────────────────────────────────────
+
+    function test_PostOffer_Buy_SafeOfferor() public {
+        SafeTestLib.install(vm);
+        address[] memory owners = new address[](3);
+        uint256[] memory allKeys = new uint256[](3);
+        for (uint256 i = 0; i < 3; i++) {
+            (owners[i], allKeys[i]) = makeAddrAndKey(string.concat("safeOwner", vm.toString(i)));
+        }
+        address safe = SafeTestLib.deploy(owners, 2, 1);
+        paymentToken.mint(safe, CONSIDERATION);
+        vm.prank(safe);
+        paymentToken.approve(address(dm), CONSIDERATION);
+
+        PostOfferParams memory p = _defaultBuyOfferParams();
+        bytes32 digest = EIP712Lib.hashTypedData("DealManager", "1", address(dm), OfferorAgreementSigner.structHash(safe, p));
+        uint256[] memory signers = new uint256[](1);
+        signers[0] = allKeys[0];
+        p.offerorAgreementSig = SafeTestLib.sign(vm, safe, digest, signers);
+        vm.prank(safe);
+        vm.expectRevert(ISecondaryTradeStorage.InvalidOfferorAgreementSignature.selector);
+        dm.postOffer(p);
+
+        signers = new uint256[](2);
+        signers[0] = allKeys[0];
+        signers[1] = allKeys[2];
+        p.offerorAgreementSig = SafeTestLib.sign(vm, safe, digest, signers);
+        vm.prank(safe);
+        assertEq(dm.getOffer(dm.postOffer(p)).offeror, safe);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

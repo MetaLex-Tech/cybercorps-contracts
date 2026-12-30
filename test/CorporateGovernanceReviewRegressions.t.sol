@@ -1164,4 +1164,62 @@ contract GovernedRoundReviewRegressionsTest is MinimumRaiseFixture {
         try RoundManager(roundManager).settle(_one(a)) {} catch {}
         _assertAllocated(a);
     }
+
+    /// @notice Renewing the escrowed signature of a v2-bound governed round must preserve the
+    /// targetCommitment (reject v1 signatures that omit it, accept v2 signatures over the original
+    /// signed endTime even after setRoundEndTime extends the round).
+    function test_v2GovernedRoundRenewEscrowedSignature() public {
+        _createPlainRound(VALUATION);
+        _adopt(200000 ether);
+        IssuanceManager im = IssuanceManager(CyberCorp(corp).issuanceManager());
+        address[] memory printers = new address[](1);
+        printers[0] = im.printers(0);
+
+        (Round memory draft,) = _draft(RoundType.FounderApproved, VALUATION + 12);
+        uint256 originalEndTime = draft.endTime;
+        draft.escrowedSignature = _signV2(draft, printers, 0, 0);
+        vm.prank(corpOwner);
+        bytes32 roundId = RoundManager(roundManager).createRoundWithPrinters(draft, printers);
+        assertNotEq(RoundManager(roundManager).signedTargets(roundId), bytes32(0));
+
+        // Extend the round end time so _signedEndTime(round) differs from round.endTime.
+        vm.prank(corpOwner);
+        RoundManager(roundManager).setRoundEndTime(roundId, originalEndTime + 3 days);
+
+        // A v1 signature (omitting targetCommitment) must be rejected on a v2-bound round.
+        bytes32 v1Base = RoundManagerStorage._hashEscrowedSignatureData(
+            RoundManagerStorage.EscrowedSignatureData({
+                roundId: roundId,
+                seriesType: uint8(draft.seriesType),
+                raiseCap: draft.raiseCap,
+                minTicket: draft.minTicket,
+                maxTicket: draft.maxTicket,
+                roundType: uint8(draft.roundType),
+                startTime: draft.startTime,
+                endTime: originalEndTime,
+                templateId: draft.templateId,
+                paymentToken: draft.paymentToken,
+                pricePerUnit: draft.pricePerUnit,
+                valuation: draft.valuation,
+                companyAddress: corp
+            })
+        );
+        (uint8 v1, bytes32 r1, bytes32 s1) =
+            vm.sign(corpOwnerPrivKey, EIP712Lib.hashTypedData("RoundManager", "1", roundManager, v1Base));
+        vm.prank(corpOwner);
+        vm.expectRevert(RoundManager.InvalidEscrowedSignature.selector);
+        RoundManager(roundManager).renewEscrowedSignature(roundId, abi.encodePacked(r1, s1, v1));
+
+        // A v2 signature covering the original signedEndTime and targetCommitment succeeds.
+        bytes memory v2Renewed = _signV2(draft, printers, 0, 0);
+        vm.prank(corpOwner);
+        RoundManager(roundManager).renewEscrowedSignature(roundId, v2Renewed);
+        assertEq(RoundManager(roundManager).getRound(roundId).escrowedSignature, v2Renewed);
+
+        // Subsequent allocation still succeeds with the renewed signature.
+        bytes32 ag = _submitEOI(roundId, 0);
+        vm.prank(corpOwner);
+        RoundManager(roundManager).allocate(ag, MIN_TICKET);
+        _assertAllocated(ag);
+    }
 }

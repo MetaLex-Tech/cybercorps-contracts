@@ -70,7 +70,7 @@ contract RoundManagerMinimumRaiseUpgradeForkTest is MinimumRaiseFixture {
 
         // MetaLeX releases the new build; the company accepts the upgrade.
         _upgradeRegistryAndRoundManager();
-        assertEq(RoundManager(roundManager).DEPLOY_VERSION(), "5.2");
+        assertEq(RoundManager(roundManager).DEPLOY_VERSION(), "5.3");
 
         // Existing state reads the same.
         Round memory afterUpgrade = RoundManager(roundManager).getRound(roundId);

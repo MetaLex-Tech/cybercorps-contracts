@@ -42,6 +42,7 @@ except with the express prior written permission of the copyright holder.*/
 pragma solidity 0.8.28;
 
 import "./libs/auth.sol";
+import {Round} from "./libs/RoundLib.sol";
 import {GovernedFormation} from "./governance/GovernedFormation.sol";
 import {CompanyGovernance} from "./governance/CompanyGovernance.sol";
 import "openzeppelin-contracts-upgradeable/proxy/utils/Initializable.sol";
@@ -406,6 +407,17 @@ contract CyberCorp is Initializable, BorgAuthACL, UUPSUpgradeable, ICyberCorp
         external returns (bytes32 agreementId, uint256[] memory certIds)
     {
         return GovernedFormation.completeOffer(terms,signature);
+    }
+
+    /// @notice Execute the deferred formation round once, called by the deploying factory after acceptance.
+    function executeFormationRound(
+        bytes32 termsHash,
+        Round calldata draft,
+        address[] calldata printers,
+        uint256 minimum,
+        uint256 deadline
+    ) external returns (bytes32) {
+        return GovernedFormation.executeRound(termsHash, draft, printers, minimum, deadline);
     }
 
     function formationHash() external view returns (bytes32) {

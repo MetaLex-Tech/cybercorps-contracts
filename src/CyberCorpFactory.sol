@@ -83,6 +83,7 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
     error DeploymentFailed();
     error RoundManagerAlreadyExists();
     error InvalidMetadataSignature();
+    error CannotRenounceProtectedAuth(address auth);
 
     /// @dev EIP-712 domain name for the deployment metadata signature. A signature made for
     /// another factory does not verify here.
@@ -228,8 +229,25 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             address roundManagerAddress
         )
     {
-        return _deployCyberCorp(salt, companyName, companyType, companyJurisdiction, companyContactDetails,
-            defaultDisputeResolution, _companyPayable, _officer, bytes32(0));
+        (
+            cyberCorpAddress,
+            authAddress,
+            issuanceManagerAddress,
+            dealManagerAddress,
+            roundManagerAddress
+        ) = _deployCyberCorp(
+            salt,
+            companyName,
+            companyType,
+            companyJurisdiction,
+            companyContactDetails,
+            defaultDisputeResolution,
+            _companyPayable,
+            _officer,
+            bytes32(0)
+        );
+
+        BorgAuth(authAddress).zeroOwner();
     }
 
     /// @notice Domain-separated from the legacy path even if a caller knows the configuration.
@@ -253,6 +271,7 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             c.contact,c.dispute,c.payableAccount,c.officer,commitment);
         (bytes32 terms,uint64 expires) = IFormationCompany(company).configureFormation(commitment,configuration,acceptance);
         FormationRounds.record(company,commitment,terms,c.officer.eoa,rounds,expires);
+        BorgAuth(auth).zeroOwner();
     }
 
     /// @notice Complete the originally approved round after the governing body accepts.
@@ -273,7 +292,7 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
         CompanyOfficer memory _officer,
         bytes32 commitment
     )
-        private
+        internal
         returns (
             address cyberCorpAddress,
             address authAddress,
@@ -412,7 +431,7 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             issuanceManagerAddress,
             dealManagerAddress,
             roundManagerAddress
-        ) = deployCyberCorp(
+        ) = _deployCyberCorp(
             corpSalt,
             companyName,
             companyType,
@@ -420,7 +439,8 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             companyContactDetails,
             defaultDisputeResolution,
             _companyPayable,
-            _officer
+            _officer,
+            bytes32(0)
         );
 
         certPrinterAddress = new address[](_certData.length);
@@ -459,6 +479,8 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             secretHash,
             expiry
         );
+
+        BorgAuth(authAddress).zeroOwner();
     }
 
     function deployCyberCorpAndCreateRound(
@@ -538,7 +560,7 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             issuanceManagerAddress,
             dealManagerAddress,
             roundManagerAddress
-        ) = deployCyberCorp(
+        ) = _deployCyberCorp(
             corpSalt,
             companyName,
             companyType,
@@ -546,7 +568,8 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             companyContactDetails,
             defaultDisputeResolution,
             _companyPayable,
-            _officer
+            _officer,
+            bytes32(0)
         );
 
         // Deploy RoundManager via its factory
@@ -588,6 +611,8 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
                 certData
             );
         }
+
+        BorgAuth(authAddress).zeroOwner();
     }
 
     function _deployAndInitializeRoundManager(bytes32 salt, address cyberCorpAddress, bool legacy) internal returns (address) {
@@ -683,6 +708,26 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
         address old = lexchexAuth;
         lexchexAuth = _lexchexAuth;
         emit LexchexAuthUpdated(lexchexAuth, old);
+    }
+
+    /// @notice Renounce this factory's own OWNER_ROLE on previously deployed company BorgAuth contracts.
+    /// @dev Idempotent: skips contracts where this factory no longer holds OWNER_ROLE.
+    ///      Refuses address(0), this factory's own AUTH contract, and lexchexAuth.
+    function renounceAuthOwnership(address[] calldata auths) external onlyOwner {
+        for (uint256 i = 0; i < auths.length; i++) {
+            address authAddress = auths[i];
+            if (
+                authAddress == address(0) ||
+                authAddress == address(AUTH) ||
+                (lexchexAuth != address(0) && authAddress == lexchexAuth)
+            ) {
+                revert CannotRenounceProtectedAuth(authAddress);
+            }
+            BorgAuth targetAuth = BorgAuth(authAddress);
+            if (targetAuth.userRoles(address(this)) >= targetAuth.OWNER_ROLE()) {
+                targetAuth.zeroOwner();
+            }
+        }
     }
 
     function _authorizeUpgrade(

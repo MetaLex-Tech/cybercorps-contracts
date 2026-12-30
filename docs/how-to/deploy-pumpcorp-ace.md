@@ -43,12 +43,12 @@ predicted addresses with different terms.
 
 ## Run the offering
 
-The flow follows a standard cyberRAISE round:
+The flow follows a standard cyberRaise round:
 
 1. Deploy the PumpCorp through `PumpCorpFactory` with the offering
    parameters: pricing, cap, the agreement template, and a zkPassport-based
    non-US `ICondition` for Regulation S gating.
-2. Investors submit EOIs and are allocated as in [Run a cyberRAISE
+2. Investors submit EOIs and are allocated as in [Run a cyberRaise
    round](run-a-cyberraise-round.md).
 3. On allocation, each investor receives an ACE SAFE as a Ledger Entry
    Token (LET) whose security series is `SecuritySeries.ACE`.

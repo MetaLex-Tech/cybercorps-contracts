@@ -92,7 +92,7 @@ onboarding. Depending on your answers, the result adds:
 * A financing card such as **Prepare your first investment** when you
   plan venture funding or private financing before a token sale. **Save
   and continue my financing plan** saves a private financing plan and
-  continues in [cyberRAISE](cyberraise.md).
+  continues in [cyberRaise](cyberraise.md).
 
 The guide only advises, and it labels its result "preliminary guidance …
 not a legal or tax opinion". The form changes only when you choose **Set

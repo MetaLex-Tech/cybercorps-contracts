@@ -267,8 +267,8 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         m.reconciliation = EVIDENCE;
         m.issuer = _component(corp, issuer.upgradeFactory(), "5");
         m.issuance = _component(address(im), im.getUpgradeFactory(), "5");
-        m.deals = _component(issuer.dealManager(), corpFactory.dealManagerFactory(), "5.1");
-        m.rounds = _component(roundManager, rmFactory, "5.2");
+        m.deals = _component(issuer.dealManager(), corpFactory.dealManagerFactory(), "5.2");
+        m.rounds = _component(roundManager, rmFactory, "5.3");
         m.printerBeacon = _build(
             address(im.cyberCertPrinterBeacon()), im.getUpgradeFactory(), im.getCertPrinterBeaconImplementation(), "5"
         );
@@ -604,9 +604,10 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         (uint8 v, bytes32 r, bytes32 s) =
             vm.sign(key, EIP712Lib.hashTypedData("cyberCORPs Formation", "1", address(factory), message));
         vm.prank(corpOwner);
-        (address company,, address issuance,,) =
+        (address company, address companyAuth, address issuance,,) =
             factory.deployGovernedCyberCorp(c, abi.encode(cfg), abi.encodePacked(r, s, v));
         assertEq(company, expected);
+        assertEq(BorgAuth(companyAuth).userRoles(address(factory)), 0, "factory must renounce OWNER_ROLE");
         assertEq(CyberCorp(company).governingBody(), cfg.body);
         cm = Cap(CyberCorp(company).capitalizationManager());
         _check(80 ether, 0);
@@ -655,10 +656,15 @@ contract GovernedMinimumRaiseTest is MinimumRaiseFixture {
         t.draft.maxTicket -= 1;
         vm.expectRevert(FormationRounds.InvalidRoundAuthorization.selector);
         factory.completeGovernedRound(corp, abi.encode(t), escrow, metadata);
+        vm.expectRevert(Formation.InvalidFormation.selector);
+        CyberCorp(corp).executeFormationRound(keccak256(terms), t.draft, printers, 0, 0);
         bytes32 created = factory.completeGovernedRound(corp, terms, escrow, metadata);
         assertEq(RoundManager(roundManager).signedTargets(created), targets);
         vm.expectRevert(FormationRounds.InvalidRoundAuthorization.selector);
         factory.completeGovernedRound(corp, terms, escrow, metadata);
+        vm.prank(address(factory));
+        vm.expectRevert(Formation.InvalidFormation.selector);
+        CyberCorp(corp).executeFormationRound(keccak256(terms), t.draft, printers, 0, 0);
     }
 
     function _verifyFormationOffer(CyberCorpFactory factory, bool immediate) private {

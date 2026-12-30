@@ -7,8 +7,10 @@ import {GovernanceManager} from "../GovernanceManager.sol";
 
 import {IGovernedCompany, IGovernedEscrow, IGovernedIssuance} from "../interfaces/ICorporateGovernance.sol";
 import {IDealManager} from "../interfaces/IDealManager.sol";
+import {IRoundManager} from "../interfaces/IRoundManager.sol";
 import {CertificateDetails} from "../interfaces/ILedgerEntryToken.sol";
 import {EIP712Lib} from "../libs/EIP712Lib.sol";
+import {Round} from "../libs/RoundLib.sol";
 import {BorgAuth} from "../libs/auth.sol";
 
 import {CompanyGovernance} from "./CompanyGovernance.sol";
@@ -202,6 +204,11 @@ library GovernedFormation {
             s.offerDeadline = config.deadline;
             s.openingPrinters = config.printers.length;
         }
+        if (config.roundTerms != 0) {
+            if (config.printers.length == 0) revert InvalidFormation();
+            s.formationFactory = msg.sender;
+            s.roundTerms = config.roundTerms;
+        }
         if (config.founders.length != 0) {
             _checkFounders(config, cm, issuer);
             s.founders = abi.encode(config.founders);
@@ -267,6 +274,29 @@ library GovernedFormation {
             offer.secret,
             offer.expiry
         );
+    }
+
+    /// @dev One-shot execution of the deferred formation round after body acceptance. Allows the
+    /// factory to renounce its BorgAuth OWNER_ROLE at deployment while keeping RoundManager's
+    /// onlyOwner boundary intact (CyberCorp itself holds OWNER_ROLE on its BorgAuth).
+    function executeRound(
+        bytes32 termsHash,
+        Round calldata draft,
+        address[] calldata printers,
+        uint256 minimum,
+        uint256 deadline
+    ) external returns (bytes32) {
+        CompanyGovernance.Layout storage s = CompanyGovernance.layout();
+        if (
+            s.roundTerms == 0 || s.roundTerms != termsHash || msg.sender != s.formationFactory
+                || s.body == address(0) || GovernanceManager(s.governance).governanceEpoch() != 1
+        ) revert InvalidFormation();
+        delete s.roundTerms;
+        delete s.formationFactory;
+        IRoundManager rm = IRoundManager(IGovernedCompany(address(this)).roundManager());
+        return minimum == 0
+            ? rm.createRoundWithPrinters(draft, printers)
+            : rm.createRoundWithPrintersAndMinimum(draft, printers, minimum, deadline);
     }
 
     function _verifyAcceptance(
