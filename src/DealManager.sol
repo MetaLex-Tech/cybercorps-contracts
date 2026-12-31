@@ -361,6 +361,7 @@ contract DealManager is
     /// @dev Can only be called by owner
     /// @param _dealRegistry New deal registry address
     function setDealRegistry(address _dealRegistry) public onlyOwner {
+        if (DealManagerStorage.dealManagerStorage().governance != address(0)) revert GovernanceRequired();
         address oldDealRegistry = LexScrowStorage.getDealRegistry();
         LexScrowStorage.setDealRegistry(_dealRegistry);
         emit DealRegistrySet(_dealRegistry, oldDealRegistry, msg.sender);
@@ -370,6 +371,7 @@ contract DealManager is
     /// @dev Can only be called by owner
     /// @param _corp New corporation address
     function setCorp(address _corp) public onlyOwner {
+        if (DealManagerStorage.dealManagerStorage().governance != address(0)) revert GovernanceRequired();
         address oldCorp = LexScrowStorage.getCorp();
         LexScrowStorage.setCorp(_corp);
         emit CorpSet(_corp, oldCorp, msg.sender);
@@ -379,6 +381,7 @@ contract DealManager is
     /// @dev Can only be called by owner
     /// @param _issuanceManager New issuance manager address
     function setIssuanceManager(address _issuanceManager) public onlyOwner {
+        if (DealManagerStorage.dealManagerStorage().governance != address(0)) revert GovernanceRequired();
         address oldIssuanceManager = address(DealManagerStorage.getIssuanceManager());
         DealManagerStorage.setIssuanceManager(_issuanceManager);
         emit IssuanceManagerSet(_issuanceManager, oldIssuanceManager, msg.sender);
@@ -634,6 +637,10 @@ contract DealManager is
     /// accepted stay ACCEPTED and resolve on their own — finalized normally, or voided via the two-party
     /// voidSecondaryTradeAgreement / expiry path; their assets stay in DealManager custody until then.
     /// @param offerId Offer to cancel
+    function forceCancelOfferForSplit(bytes32 offerId) external nonReentrant {
+        SecondaryTradeStorage.forceCancelOfferForSplit(offerId);
+    }
+
     function cancelOffer(bytes32 offerId) external nonReentrant {
         SecondaryTradeStorage.cancelOffer(offerId);
     }
@@ -688,9 +695,21 @@ contract DealManager is
     /// @notice UUPS upgrade authorization
     /// @dev MetaLeX releases new versions through the factory's reference implementation,
     /// and the CyberCorp owner can decide if or when he wants to perform the upgrade
+    error GovernanceRequired();
+
+    function bindGovernance(address manager, address issuance) external {
+        if (msg.sender != LexScrowStorage.getCorp() || manager.code.length == 0 ||
+            address(DealManagerStorage.getIssuanceManager()) != issuance ||
+            DealManagerStorage.dealManagerStorage().governance != address(0)) revert GovernanceRequired();
+        DealManagerStorage.dealManagerStorage().governance = manager;
+    }
+
     function _authorizeUpgrade(
         address newImplementation
-    ) internal override onlyOwner {
+    ) internal view override {
+        address manager = DealManagerStorage.dealManagerStorage().governance;
+        if (manager == address(0)) AUTH.onlyRole(AUTH.OWNER_ROLE(),msg.sender);
+        else if (msg.sender != manager) revert GovernanceRequired();
         if(IDealManagerFactory(DealManagerStorage.getUpgradeFactory()).getRefImplementation() != newImplementation) {
             revert NotRefImplementation();
         }

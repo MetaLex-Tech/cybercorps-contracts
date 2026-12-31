@@ -42,6 +42,7 @@ except with the express prior written permission of the copyright holder.*/
 pragma solidity 0.8.28;
 
 import "../CyberCorpConstants.sol";
+import {ICapitalizationHook} from "../interfaces/ICorporateGovernance.sol";
 import {
     CertificateDetails,
     Endorsement,
@@ -198,6 +199,7 @@ library LedgerEntryTokenStorage {
         // Appended: the HolderLimitTracker told of each change of a lot's legal owner or void status, so that it
         // can keep the section 12(g) counts outside the printer. Zero: no tracker, and no call is made.
         address holderTracker;
+        address capitalizationManager;
     }
 
     // Returns the storage layout
@@ -208,43 +210,6 @@ library LedgerEntryTokenStorage {
         }
     }
 
-    // URI storage functionality
-    function tokenURI(uint256 tokenId) external view returns (string memory) {
-        LedgerEntryTokenStorage.CyberCertStorage storage s = cyberCertStorage();
-        RestrictiveLegend[] memory certLegend = getEffectiveRestrictiveLegends(tokenId);
-        ICyberCorp corp = ICyberCorp(IIssuanceManager(s.issuanceManager).CORP());
-        CertificateDetails memory effectiveDetails = getCertificateDetails(
-            tokenId
-        );
-
-        // Get registry and agreementId from first endorsement if it exists
-        address registry = address(0);
-        bytes32 agreementId = bytes32(0);
-        if (s.endorsements[tokenId].length > 0) {
-            Endorsement memory firstEndorsement = s.endorsements[tokenId][0];
-            registry = firstEndorsement.registry;
-            agreementId = firstEndorsement.agreementId;
-        }
-
-        return IUriBuilder(IIssuanceManager(s.issuanceManager).uriBuilder()).buildCertificateUri(
-            corp.cyberCORPName(),
-            corp.cyberCORPType(),
-            corp.cyberCORPJurisdiction(),
-            corp.cyberCORPContactDetails(),
-            s.securityType,
-            s.securitySeries,
-            s.certificateUri,
-            certLegend,
-            effectiveDetails,
-            s.endorsements[tokenId],
-            s.owners[tokenId],
-            registry,
-            agreementId,
-            tokenId,
-            address(this),
-            address(s.extension)
-        );
-    }
 
     /// @dev Transfer-time restriction and endorsement logic, extracted from
     /// LedgerEntryToken._update to reduce the printer's bytecode size.
@@ -252,6 +217,8 @@ library LedgerEntryTokenStorage {
     /// Only called for true transfers (from != 0 && to != 0).
     function processTransfer(address from, address to, uint256 tokenId) external {
         CyberCertStorage storage s = cyberCertStorage();
+
+        if (s.capitalizationManager != address(0)) ICapitalizationHook(s.capitalizationManager).requireUnlocked(address(this));
 
         // Check built-in transferability flag and per-token override
         if (!s.transferable && !s.tokenTransferable[tokenId]) {
@@ -308,7 +275,7 @@ library LedgerEntryTokenStorage {
         }
     }
 
-    /// @dev Post-mint bookkeeping for LedgerEntryToken.safeMint (the _safeMint itself stays in the printer).
+    /// @dev Pre-callback bookkeeping for LedgerEntryToken.safeMint (the _safeMint itself stays in the printer).
     function recordMint(uint256 tokenId, address to, CertificateDetails memory details) external {
         CyberCertStorage storage s = cyberCertStorage();
         s.certLegend[tokenId] = s.defaultLegend;
@@ -336,7 +303,7 @@ library LedgerEntryTokenStorage {
         emit ILedgerEntryToken.CyberCertPrinter_CertificateCreated(tokenId);
     }
 
-    /// @dev Post-mint bookkeeping for LedgerEntryToken.safeMintFromAndAssign. Same as recordMintAndAssign,
+    /// @dev Pre-callback bookkeeping for LedgerEntryToken.safeMintFromAndAssign. Same as recordMintAndAssign,
     /// except the register gate is told this is a transfer from the source lot's holder of record, so the
     /// stop-transfer flag and the legal hooks apply as they would to any other change of holder.
     function recordMintFromAndAssign(
@@ -366,48 +333,6 @@ library LedgerEntryTokenStorage {
         s.certificateDetails[tokenId] = details;
         _register(s, tokenId, s.owners[tokenId].ownerAddress, to, name);
         emit ILedgerEntryToken.CertificateAssigned(tokenId, to, name, IIssuanceManager(s.issuanceManager).companyName());
-    }
-
-    /// @dev Endorsement push + event for LedgerEntryToken.addEndorsement (the auth check stays in the printer).
-    function recordEndorsement(uint256 tokenId, Endorsement memory newEndorsement) external {
-        _recordEndorsement(tokenId, newEndorsement);
-    }
-
-    /// @dev Builds a secondary-market endorsement (endorsee/name left blank; registry cleared) and records it.
-    /// Mirrors the tuple the IssuanceManager used to assemble before proxying to addEndorsement.
-    function endorseCertificate(
-        uint256 tokenId,
-        address endorser,
-        bytes memory signature,
-        bytes32 agreementId
-    ) external {
-        _recordEndorsement(
-            tokenId,
-            Endorsement({
-                endorser: endorser,
-                timestamp: block.timestamp,
-                signatureHash: signature,
-                registry: address(0),
-                agreementId: agreementId,
-                endorsee: address(0),
-                endorseeName: ""
-            })
-        );
-    }
-
-    function _recordEndorsement(uint256 tokenId, Endorsement memory newEndorsement) private {
-        CyberCertStorage storage s = cyberCertStorage();
-        s.endorsements[tokenId].push(newEndorsement);
-        emit ILedgerEntryToken.CertificateEndorsed(
-            tokenId,
-            newEndorsement.endorser,
-            newEndorsement.endorsee,
-            newEndorsement.endorseeName,
-            newEndorsement.registry,
-            newEndorsement.agreementId,
-            s.endorsements[tokenId].length - 1,
-            block.timestamp
-        );
     }
 
     /// @dev Single chokepoint for every owners[] write: reassign tokenId's legal owner to `newOwner`
@@ -474,6 +399,7 @@ library LedgerEntryTokenStorage {
                 }
             }
             record.name = name;
+            _notifyUnits(s, tokenId);
             return;
         }
 
@@ -505,6 +431,7 @@ library LedgerEntryTokenStorage {
         record.name = name;
 
         _countLot(s, tokenId, newOwner);
+        _notifyUnits(s, tokenId);
         _notifyHolderTracker(s, tokenId);
     }
 
@@ -546,6 +473,7 @@ library LedgerEntryTokenStorage {
         _uncountLot(s, tokenId, owner);
         if (owner != address(0)) _removeFromLegalOwnerEnumeration(s, owner, tokenId);
         delete s.owners[tokenId];
+        _notifyUnits(s, tokenId);
         _notifyHolderTracker(s, tokenId);
     }
 
@@ -674,19 +602,44 @@ library LedgerEntryTokenStorage {
         }
     }
 
-    /// @dev Tally maintenance for voidCert — drop the lot's live contribution. Call after status is set Void.
-    function recordVoidLegalOwner(uint256 tokenId) external {
+    error NotVoided();
+    error ManagerBound();
+
+    function _governed(CyberCertStorage storage s) private view returns (bool) {
+        return s.capitalizationManager != address(0) && ICapitalizationHook(s.capitalizationManager).active();
+    }
+
+    function setVoided(uint256 tokenId, bool value) external {
         CyberCertStorage storage s = cyberCertStorage();
-        _uncountLot(s, tokenId, s.owners[tokenId].ownerAddress);
+        if (value) {
+            if (s.securityStatus[tokenId] == SecurityStatus.Void) return;
+            if (s.unitsReserved[tokenId] != 0 && _governed(s)) revert ILedgerEntryToken.CertificateReserved();
+            s.securityStatus[tokenId] = SecurityStatus.Void;
+            _uncountLot(s, tokenId, s.owners[tokenId].ownerAddress);
+            emit ILedgerEntryToken.CertificateVoided(tokenId, block.timestamp);
+        } else {
+            if (s.securityStatus[tokenId] != SecurityStatus.Void && _governed(s)) revert NotVoided();
+            s.securityStatus[tokenId] = SecurityStatus.Assigned;
+            _countLot(s, tokenId, s.owners[tokenId].ownerAddress);
+            emit ILedgerEntryToken.CertificateUnvoided(tokenId, block.timestamp);
+        }
+        _notifyUnits(s, tokenId);
         _notifyHolderTracker(s, tokenId);
     }
 
-    /// @dev Tally maintenance for unvoidCert — restore the lot's live contribution. Call after status is
-    /// set back to Assigned (so `_isLive` is true).
-    function recordUnvoidLegalOwner(uint256 tokenId) external {
+    /// @dev Independent of the look-through migration. Even a void lot may have legacy encumbrances.
+    function lotState(uint256 id) internal view returns (address owner, uint256 units, uint256 reserved) {
         CyberCertStorage storage s = cyberCertStorage();
-        _countLot(s, tokenId, s.owners[tokenId].ownerAddress);
-        _notifyHolderTracker(s, tokenId);
+        // Preserve the distinction between a live zero-unit escrow and a void lot.
+        if (_isLive(s, id)) owner = s.owners[id].ownerAddress;
+        if (owner != address(0)) units = s.certificateDetails[id].unitsRepresented;
+        reserved = s.unitsReserved[id];
+    }
+
+    function _notifyUnits(CyberCertStorage storage s, uint256 id) private {
+        if (s.capitalizationManager == address(0)) return;
+        (address owner, uint256 units, uint256 reserved) = lotState(id);
+        ICapitalizationHook(s.capitalizationManager).onLotUnitsChange(id, owner, units, reserved, msg.sender);
     }
 
     /// @dev Report a lot to the holder tracker after its legal owner or status changed: the legal owner now
@@ -795,6 +748,7 @@ library LedgerEntryTokenStorage {
     /// other than that, all behaviors stay the same as before.
     function requireManagerOrAdmin() external view {
         CyberCertStorage storage s = cyberCertStorage();
+        if (s.capitalizationManager != address(0)) ICapitalizationHook(s.capitalizationManager).requireUnlocked(address(this));
         if (msg.sender == s.issuanceManager) return;
         BorgAuth auth = BorgAuth(IIssuanceManager(s.issuanceManager).AUTH());
         auth.onlyRole(auth.ADMIN_ROLE(), msg.sender);
@@ -808,22 +762,7 @@ library LedgerEntryTokenStorage {
         // (scripified-inflated) or otherwise under-counted balance.
         if (details.unitsRepresented < s.unitsReserved[tokenId]) revert ILedgerEntryToken.ExceedsAvailableUnits();
         s.certificateDetails[tokenId] = details;
-        emit ILedgerEntryToken.CertificateDetailsUpdated(tokenId);
-    }
-
-    /// @dev Rewrites only the Rule 144(d)(3) tacking anchor in the cert's FundInterestData, then writes
-    /// it back through the same reserved-units invariant.
-    function updateTackedFromAcquisitionDate(uint256 tokenId, uint64 ts) external {
-        CyberCertStorage storage s = cyberCertStorage();
-        address ext = s.extension;
-        if (
-            ext == address(0) ||
-            !ICertificateExtension(ext).supportsExtensionType(FUND_INTEREST_EXTENSION_TYPE)
-        ) revert ILedgerEntryToken.ExtensionTypeNotSupported();
-        CertificateDetails memory details = getActiveCertificateDetails(tokenId);
-        details.extensionData = IFundInterestExtension(ext).withTackedFrom(details.extensionData, ts);
-        if (details.unitsRepresented < s.unitsReserved[tokenId]) revert ILedgerEntryToken.ExceedsAvailableUnits();
-        s.certificateDetails[tokenId] = details;
+        _notifyUnits(s, tokenId);
         emit ILedgerEntryToken.CertificateDetailsUpdated(tokenId);
     }
 
@@ -862,9 +801,11 @@ library LedgerEntryTokenStorage {
     /// would exceed the certificate's units.
     function increaseUnitsReserved(uint256 tokenId, uint256 amount) external {
         CyberCertStorage storage s = cyberCertStorage();
+        if (!_isLive(s, tokenId) && _governed(s)) revert ILedgerEntryToken.VoidCertificate();
         uint256 newReserved = s.unitsReserved[tokenId] + amount;
         if (newReserved > s.certificateDetails[tokenId].unitsRepresented) revert ILedgerEntryToken.ExceedsAvailableUnits();
         s.unitsReserved[tokenId] = newReserved;
+        _notifyUnits(s, tokenId);
         emit ILedgerEntryToken.UnitsReservedUpdated(tokenId, newReserved);
     }
 
@@ -876,6 +817,7 @@ library LedgerEntryTokenStorage {
         uint256 newReserved;
         unchecked { newReserved = reserved - amount; }
         s.unitsReserved[tokenId] = newReserved;
+        _notifyUnits(s, tokenId);
         emit ILedgerEntryToken.UnitsReservedUpdated(tokenId, newReserved);
     }
 
@@ -901,44 +843,6 @@ library LedgerEntryTokenStorage {
     function setAcquisitionTimestamp(uint256 tokenId, uint64 ts) external {
         cyberCertStorage().acquisitionTimestamp[tokenId] = ts;
         emit ILedgerEntryToken.AcquisitionTimestampSet(tokenId, ts);
-    }
-
-    /// @dev Idempotent migration for tokens minted before acquisitionTimestamp became a base field: copies each
-    /// live token's FundInterestExtensionV3 acquisitionDate into the base mapping over [startIndex, +count).
-    /// Permissionless; already-set tokens skipped; no-op on non-FUND_INTEREST printers. Batch over the supply.
-    function backfillAcquisitionTimestamp(uint256 startIndex, uint256 count) external {
-        CyberCertStorage storage s = cyberCertStorage();
-        address ext = s.extension;
-        if (
-            ext == address(0) ||
-            !ICertificateExtension(ext).supportsExtensionType(FUND_INTEREST_EXTENSION_TYPE)
-        ) return;
-        ILedgerEntryToken self = ILedgerEntryToken(address(this)); // delegatecalled: address(this) is the printer
-        uint256 supply = self.totalSupply();
-        uint256 end = startIndex + count;
-        if (end > supply) end = supply;
-        for (uint256 i = startIndex; i < end; i++) {
-            uint256 tokenId = self.tokenByIndex(i); // live tokens only (burned excluded)
-            if (s.acquisitionTimestamp[tokenId] != 0) continue;
-            bytes memory data = s.certificateDetails[tokenId].extensionData;
-            if (data.length == 0) continue;
-            uint64 acq = IFundInterestExtension(ext).acquisitionDate(data);
-            if (acq != 0) s.acquisitionTimestamp[tokenId] = acq;
-        }
-    }
-
-    /// @notice Admin migration helper for a legacy custody counter that is still zero.
-    /// @dev Initialize every legacy holder before minting or transferring to them; a partial
-    /// nonzero counter cannot be repaired here. The unique total is complete only after all
-    /// legacy holders have been initialized. Reads custody, not legal ownership.
-    function initializeHolderCount(address holder) external {
-        CyberCertStorage storage s = cyberCertStorage();
-        if (s.holderTokenCount[holder] != 0) revert ILedgerEntryToken.HolderCountAlreadyInitialized();
-        uint256 balance = ILedgerEntryToken(address(this)).balanceOf(holder);
-        if (balance == 0) return;
-        s.holderTokenCount[holder] = balance;
-        s.uniqueHolderCount++;
-        emit ILedgerEntryToken.HolderCountInitialized(holder, balance);
     }
 
     function recordHolderChange(address from, address to) internal {
@@ -968,48 +872,6 @@ library LedgerEntryTokenStorage {
     }
 
     // Legend management; isDefault selects the defaultLegend array (tokenId ignored) vs a cert's legend
-    function _legendArray(uint256 tokenId, bool isDefault) private view returns (string[] storage) {
-        CyberCertStorage storage s = cyberCertStorage();
-        if (isDefault) return s.defaultLegend;
-        return s.certLegend[tokenId];
-    }
-
-    /// @dev Tells an indexer that a rendered legend set changed. tokenURI reads the legends live.
-    function _emitLegendsChanged(uint256 tokenId, bool isDefault) private {
-        if (isDefault) {
-            emit ILedgerEntryToken.DefaultLegendsChanged();
-            return;
-        }
-        emit ILedgerEntryToken.CertLegendsChanged(tokenId);
-    }
-
-    function addLegend(uint256 tokenId, bool isDefault, string memory newLegend) external {
-        _legendArray(tokenId, isDefault).push(newLegend);
-        _emitLegendsChanged(tokenId, isDefault);
-    }
-
-    function removeLegendAt(uint256 tokenId, bool isDefault, uint256 index) external {
-        string[] storage arr = _legendArray(tokenId, isDefault);
-        uint256 len = arr.length;
-        if (index >= len) revert ILedgerEntryToken.InvalidLegendIndex();
-
-        // Move the last element to the index being removed (if it's not the last element)
-        // and then pop the last element
-        uint256 lastIndex = len - 1;
-        if (index != lastIndex) {
-            string memory lastLegend = arr[lastIndex];
-            arr[index] = lastLegend;
-        }
-        arr.pop();
-        _emitLegendsChanged(tokenId, isDefault);
-    }
-
-    function _restrictiveLegendArray(uint256 tokenId, bool isDefault) private view returns (RestrictiveLegend[] storage) {
-        CyberCertStorage storage s = cyberCertStorage();
-        if (isDefault) return s.defaultLegendsV2;
-        return s.certLegendsV2[tokenId];
-    }
-
     function copyDefaultRestrictiveLegendsToCert(CyberCertStorage storage s, uint256 tokenId) private {
         delete s.certLegendsV2[tokenId];
         RestrictiveLegend[] storage certLegends = s.certLegendsV2[tokenId];
@@ -1019,50 +881,6 @@ library LedgerEntryTokenStorage {
         }
     }
 
-    function addRestrictiveLegend(uint256 tokenId, bool isDefault, RestrictiveLegend memory newLegend) external {
-        _restrictiveLegendArray(tokenId, isDefault).push(newLegend);
-        _emitLegendsChanged(tokenId, isDefault);
-    }
-
-    function removeRestrictiveLegendAt(uint256 tokenId, bool isDefault, uint256 index) external {
-        RestrictiveLegend[] storage arr = _restrictiveLegendArray(tokenId, isDefault);
-        uint256 len = arr.length;
-        if (index >= len) revert ILedgerEntryToken.InvalidLegendIndex();
-
-        uint256 lastIndex = len - 1;
-        if (index != lastIndex) {
-            arr[index] = arr[lastIndex];
-        }
-        arr.pop();
-        _emitLegendsChanged(tokenId, isDefault);
-    }
-
-    function getEffectiveRestrictiveLegends(uint256 tokenId) internal view returns (RestrictiveLegend[] memory legends) {
-        CyberCertStorage storage s = cyberCertStorage();
-        if (s.certLegendsV2[tokenId].length > 0) {
-            RestrictiveLegend[] storage storedLegends = s.certLegendsV2[tokenId];
-            legends = new RestrictiveLegend[](storedLegends.length);
-            for (uint256 i = 0; i < storedLegends.length; i++) {
-                legends[i] = storedLegends[i];
-            }
-        } else {
-            string[] storage legacyLegends = s.certLegend[tokenId];
-            legends = new RestrictiveLegend[](legacyLegends.length);
-            for (uint256 i = 0; i < legacyLegends.length; i++) {
-                legends[i] = RestrictiveLegend({
-                    restrictionType: RestrictionType.Custom,
-                    title: "",
-                    text: legacyLegends[i],
-                    jurisdiction: "",
-                    referenceId: bytes32(0),
-                    effectiveTimestamp: 0,
-                    expirationTimestamp: 0,
-                    active: true,
-                    data: ""
-                });
-            }
-        }
-    }
 
     // Internal getters for complex types
     function getStoredCertificateDetails(uint256 tokenId) internal view returns (CertificateDetails storage) {
@@ -1125,6 +943,7 @@ library LedgerEntryTokenStorage {
     /// changes the metadata of every token in this printer.
     function setIssuanceManager(address _issuanceManager) external {
         CyberCertStorage storage s = cyberCertStorage();
+        if (s.capitalizationManager != address(0)) revert ManagerBound();
         address previous = s.issuanceManager;
         s.issuanceManager = _issuanceManager;
         emit ILedgerEntryToken.IssuanceManagerUpdated(_issuanceManager, previous);
@@ -1186,4 +1005,4 @@ library LedgerEntryTokenStorage {
         return cyberCertStorage().certificateDetails[tokenId].extensionData;
     }
 
-} 
+}

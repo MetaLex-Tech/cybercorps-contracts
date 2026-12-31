@@ -20,6 +20,9 @@ have one. Do not assume another checkout's files are present here.
 
 ## Shared tasks
 
+- [Corporate governance and issuance constraints](tasks/corporate-governance-constraints-review.md)
+  is in local implementation on `develop` from `a0e5f898`. See the record for the test boundary,
+  open approvals and v5 adoption checks. No deployment or publication.
 - [Signatures from Safes and other contract wallets](tasks/contract-wallet-signatures.md): December 24; review and
   real-Safe tests on top of PR #230, with an [upgrade plan](../plans/contract-wallet-signatures-upgrade-plan.md);
   owner review pending, no live deployment.

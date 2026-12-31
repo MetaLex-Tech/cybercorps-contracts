@@ -92,6 +92,15 @@ contract IssuanceManagerScripComplianceTest is Test {
         );
 
         cert = new MockCertPrinterBasic("Mock Cert", "MCRT");
+        // Register the mock printer in IssuanceManagerStorage.printers (offset 4 from STORAGE_POSITION).
+        uint256 printersSlot = uint256(keccak256("cybercorp.issuancemanager.storage.v1")) + 4;
+        vm.store(address(issuanceManager), bytes32(printersSlot), bytes32(uint256(1)));
+        vm.store(
+            address(issuanceManager),
+            keccak256(abi.encode(printersSlot)),
+            bytes32(uint256(uint160(address(cert))))
+        );
+        assertTrue(issuanceManager.isPrinter(address(cert)));
         allowHook = new MockTransferHook();
         denyHook = new MockTransferHook();
         denyHook.setAllowTransfers(false);
@@ -239,6 +248,13 @@ contract IssuanceManagerScripComplianceTest is Test {
         vm.prank(admin);
         issuanceManager.forceScripBurn(address(cert), user1, 5 ether);
         assertEq(scrip.balanceOf(user1), 95 ether);
+    }
+
+    function test_forceScripBurn_revertsForUnregisteredPrinter() public {
+        MockCertPrinterBasic unregistered = new MockCertPrinterBasic("Fake", "FAKE");
+        vm.prank(admin);
+        vm.expectRevert(abi.encodeWithSignature("NotAPrinter()"));
+        issuanceManager.forceScripBurn(address(unregistered), user1, 1 ether);
     }
 
     function test_disableForceTransfer_blocksForceTransfer() public {

@@ -41,9 +41,10 @@ except with the express prior written permission of the copyright holder.*/
 
 pragma solidity 0.8.28;
 
+import {FormationRounds} from "./governance/FormationRounds.sol";
+import {GovernedFormation, IFormationCompany} from "./governance/GovernedFormation.sol";
 import "./interfaces/IIssuanceManagerFactory.sol";
 import "./libs/auth.sol";
-import "@openzeppelin/contracts/utils/Create2.sol";
 import "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "./interfaces/IIssuanceManager.sol";
@@ -242,10 +243,42 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             companyContactDetails,
             defaultDisputeResolution,
             _companyPayable,
-            _officer
+            _officer,
+            bytes32(0)
         );
 
         BorgAuth(authAddress).zeroOwner();
+    }
+
+    /// @notice Domain-separated from the legacy path even if a caller knows the configuration.
+    function computeDeploymentSalt(GovernedFormation.Company calldata c, bytes32 commitment) external pure returns (bytes32) {
+        return GovernedFormation.salt(computeDeploymentSalt(c.salt,c.name,c.companyType,c.jurisdiction,
+            c.contact,c.dispute,c.payableAccount,c.officer),commitment);
+    }
+
+    /// @notice The founding officer supplies abi.encode(GovernedFormation.Config).
+    /// Governance starts here if that officer is the governing body, or if `acceptance` holds the
+    /// body's signature. An empty `acceptance` from another body leaves the company pending, with
+    /// offers and rounds deferred until the body accepts this exact configuration.
+    function deployGovernedCyberCorp(
+        GovernedFormation.Company calldata c, bytes calldata configuration, bytes calldata acceptance
+    )
+        external returns (address company, address auth, address issuance, address deals, address rounds)
+    {
+        if (msg.sender != c.officer.eoa) revert GovernedFormation.InvalidFormation();
+        bytes32 commitment = keccak256(configuration);
+        (company,auth,issuance,deals,rounds) = _deployCyberCorp(c.salt,c.name,c.companyType,c.jurisdiction,
+            c.contact,c.dispute,c.payableAccount,c.officer,commitment);
+        (bytes32 terms,uint64 expires) = IFormationCompany(company).configureFormation(commitment,configuration,acceptance);
+        FormationRounds.record(company,commitment,terms,c.officer.eoa,rounds,expires);
+        BorgAuth(auth).zeroOwner();
+    }
+
+    /// @notice Complete the originally approved round after the governing body accepts.
+    function completeGovernedRound(address company, bytes calldata terms, bytes calldata officerSignature,
+        bytes calldata metadataSignature) external returns (bytes32)
+    {
+        return FormationRounds.complete(METADATA_DOMAIN_NAME, company, terms, officerSignature, metadataSignature);
     }
 
     function _deployCyberCorp(
@@ -256,7 +289,8 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
         string memory companyContactDetails,
         string memory defaultDisputeResolution,
         address _companyPayable,
-        CompanyOfficer memory _officer
+        CompanyOfficer memory _officer,
+        bytes32 commitment
     )
         internal
         returns (
@@ -276,18 +310,9 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             companyContactDetails, defaultDisputeResolution, _companyPayable, _officer
         );
 
-        // Deploy BorgAuth with CREATE2 with new param address owner
-        bytes memory authBytecode = type(BorgAuth).creationCode;
-        bytes32 authSalt = keccak256(abi.encodePacked("auth", salt));
-        authAddress = Create2.deploy(
-            0,
-            authSalt,
-            abi.encodePacked(authBytecode, abi.encode(address(this)))
-        );
+        if (commitment != bytes32(0)) salt = GovernedFormation.salt(salt,commitment);
 
-        // Initialize BorgAuth
-        // BorgAuth(authAddress).initialize();
-        BorgAuth(authAddress).updateRole(_officer.eoa, 200);
+        authAddress = GovernedFormation.deployAuth(salt,_officer.eoa);
 
         issuanceManagerAddress = IIssuanceManagerFactory(issuanceManagerFactory)
             .deployIssuanceManager(salt);
@@ -333,7 +358,7 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
         );
 
         // Deploy and initialize RoundManager
-        roundManagerAddress = _deployAndInitializeRoundManager(salt, cyberCorpAddress);
+        roundManagerAddress = _deployAndInitializeRoundManager(salt, cyberCorpAddress, commitment == bytes32(0));
 
         // Authorize peripheral contracts for the cyber corp. It is ok to do it here on behalf of the corp
         // because the corp has just been created by us.
@@ -414,7 +439,8 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             companyContactDetails,
             defaultDisputeResolution,
             _companyPayable,
-            _officer
+            _officer,
+            bytes32(0)
         );
 
         certPrinterAddress = new address[](_certData.length);
@@ -542,7 +568,8 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             companyContactDetails,
             defaultDisputeResolution,
             _companyPayable,
-            _officer
+            _officer,
+            bytes32(0)
         );
 
         // Deploy RoundManager via its factory
@@ -588,7 +615,7 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
         BorgAuth(authAddress).zeroOwner();
     }
 
-    function _deployAndInitializeRoundManager(bytes32 salt, address cyberCorpAddress) internal returns (address) {
+    function _deployAndInitializeRoundManager(bytes32 salt, address cyberCorpAddress, bool legacy) internal returns (address) {
         if (ICyberCorp(cyberCorpAddress).roundManager() != address(0)) {
             revert RoundManagerAlreadyExists();
         }
@@ -604,8 +631,9 @@ contract CyberCorpFactory is UUPSUpgradeable, BorgAuthACL {
             roundManagerFactory
         );
 
-        // Add newly created RoundManager as OWNER in LeXcheX AUTH
-        if (lexchexAuth != address(0)) {
+        // Preserve the existing integration on the legacy path only. Governed formation
+        // must neither require nor confer a role in a shared credential authority.
+        if (legacy && lexchexAuth != address(0)) {
             BorgAuth(lexchexAuth).updateRole(
                 roundManagerAddress,
                 BorgAuth(lexchexAuth).OWNER_ROLE()

@@ -42,6 +42,9 @@ except with the express prior written permission of the copyright holder.*/
 pragma solidity 0.8.28;
 
 import "./libs/auth.sol";
+import "./interfaces/ICorporateGovernance.sol";
+import {PrinterRegistration} from "./governance/PrinterRegistration.sol";
+import {SplitLedger} from "./governance/SplitLedger.sol";
 import "openzeppelin-contracts/proxy/beacon/UpgradeableBeacon.sol";
 import "openzeppelin-contracts-upgradeable/proxy/utils/Initializable.sol";
 import "openzeppelin-contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
@@ -159,6 +162,68 @@ contract IssuanceManager is Initializable, BorgAuthACL, UUPSUpgradeable, IIssuan
         _;
     }
 
+    error GovernanceRequired();
+    error InvalidBinding();
+
+    modifier onlyCorporateAuthority() {
+        _requireCorporateAuthority();
+        _;
+    }
+
+    function _requireCorporateAuthority() private view {
+        address cm = IssuanceManagerStorage.issuanceManagerStorage().capitalizationManager;
+        if (cm != address(0) && IGovernedCompany(IssuanceManagerStorage.issuanceManagerStorage().CORP).formationPending()) {
+            if (msg.sender != IssuanceManagerStorage.issuanceManagerStorage().CORP) revert GovernanceRequired();
+        } else if (cm != address(0) && ICapitalizationHook(cm).active()) {
+            if (msg.sender != ICapitalizationHook(cm).governance()) revert GovernanceRequired();
+        } else {
+            AUTH.onlyRole(AUTH.OWNER_ROLE(), msg.sender);
+        }
+    }
+
+    function printersLength() external view returns (uint256) {
+        return IssuanceManagerStorage.getPrinters().length;
+    }
+
+    function inventoryVersion() external view returns (uint256) {
+        return IssuanceManagerStorage.issuanceManagerStorage().inventoryVersion;
+    }
+
+    function installCapitalization(address manager) external {
+        IssuanceManagerStorage.IssuanceManagerData storage s = IssuanceManagerStorage.issuanceManagerStorage();
+        if (msg.sender != s.CORP || manager == address(0) || s.capitalizationManager != address(0)
+            || IGovernedCompany(s.CORP).capitalizationManager() != manager) revert InvalidBinding();
+        s.capitalizationManager = manager;
+    }
+
+    function attachPrinter(address printer, uint256 seriesId) external {
+        IssuanceManagerStorage.IssuanceManagerData storage s = IssuanceManagerStorage.issuanceManagerStorage();
+        if (msg.sender != s.capitalizationManager || ILedgerEntryToken(printer).issuanceManager() != address(this)) {
+            revert InvalidBinding();
+        }
+        _attach(s, printer, seriesId);
+    }
+
+    function _attach(IssuanceManagerStorage.IssuanceManagerData storage s, address printer, uint256 seriesId) private {
+        IGovernedPrinter(printer).setCapitalizationManager(s.capitalizationManager);
+        ICapitalizationHook(s.capitalizationManager).registerPrinter(printer, s.printerClassIds[printer], seriesId);
+    }
+
+    /// @notice Explicit legal identity for companies with multiple classes of the same type.
+    function createPrinterForClass(
+        string[] memory ledger, string memory name, string memory ticker, string memory uri,
+        SecuritySeries displaySeries, address extension, bytes memory seriesData, uint256 classId, uint256 seriesId
+    ) external onlyCorporateAuthority returns (address printer) {
+        IssuanceManagerStorage.IssuanceManagerData storage s = IssuanceManagerStorage.issuanceManagerStorage();
+        if (s.capitalizationManager == address(0) || classId == 0 || classId > s.securityClassCount) {
+            revert InvalidBinding();
+        }
+        printer = PrinterRegistration.create(
+            CyberCertData(name,ticker,uri,s.securityClasses[classId].classType,displaySeries,extension,seriesData,ledger),
+            classId,seriesId
+        );
+    }
+
     /// @notice Creates a new certificate printer with extension-formatted series-scope data.
     /// @dev Only callable by owner. `_seriesData` is decoded by the same `_extension` contract that
     /// handles per-cert extensionData; pass an empty byte string when the extension has no series section.
@@ -172,21 +237,24 @@ contract IssuanceManager is Initializable, BorgAuthACL, UUPSUpgradeable, IIssuan
         address _extension,
         bytes memory _seriesData
     ) public onlyOwner returns (address) {
-        return
-            IssuanceManagerStorage.executeCreateCertPrinter(
-                _ledger,
-                _name,
-                _ticker,
-                _certificateUri,
-                _securityType,
-                _securitySeries,
-                _extension,
-                _seriesData
-            );
+        return PrinterRegistration.create(
+            CyberCertData(_name,_ticker,_certificateUri,_securityType,_securitySeries,_extension,_seriesData,_ledger),
+            0,0
+        );
+    }
+
+    function authorizePrinter(address creator, CyberCertData calldata data, uint128 classId, uint128 seriesId,
+        uint64 deadline, uint256 epoch) external {
+        PrinterRegistration.authorize(creator,data,classId,seriesId,deadline,epoch);
+    }
+
+    /// @notice Let signed rounds add certificate types to one capped class, within a fixed allowance.
+    function preapproveCertificates(IssuanceManagerStorage.CertificateMandate calldata terms, uint256 epoch) external {
+        PrinterRegistration.preapprove(terms,epoch);
     }
 
     /// @notice Registers a new class-level LET designation (see SecurityClassInfo)
-    /// @dev Only callable by owner; classIds are sequential starting at 1 (0 = unclassified)
+    /// @dev Uses the company policy after activation. Class IDs are sequential starting at 1.
     /// @param _classType Type tag for the class
     /// @param _documentURI URI of the class-level governing document
     /// @param _dataExtension Optional ICertificateExtension-style decoder/renderer for _classData
@@ -197,7 +265,8 @@ contract IssuanceManager is Initializable, BorgAuthACL, UUPSUpgradeable, IIssuan
         string memory _documentURI,
         address _dataExtension,
         bytes memory _classData
-    ) external onlyOwner returns (uint256 classId) {
+    ) external onlyCorporateAuthority returns (uint256 classId) {
+        ++IssuanceManagerStorage.issuanceManagerStorage().inventoryVersion;
         return
             IssuanceManagerStorage.executeDefineSecurityClass(
                 _classType,
@@ -207,15 +276,15 @@ contract IssuanceManager is Initializable, BorgAuthACL, UUPSUpgradeable, IIssuan
             );
     }
 
-    /// @notice Replaces an existing class designation's fields
-    /// @dev Only callable by owner
+    /// @notice Replaces an existing class designation under current company authority.
     function updateSecurityClass(
         uint256 _classId,
         SecurityClass _classType,
         string memory _documentURI,
         address _dataExtension,
         bytes memory _classData
-    ) external onlyOwner {
+    ) external onlyCorporateAuthority {
+        ++IssuanceManagerStorage.issuanceManagerStorage().inventoryVersion;
         IssuanceManagerStorage.executeUpdateSecurityClass(
             _classId,
             _classType,
@@ -226,9 +295,22 @@ contract IssuanceManager is Initializable, BorgAuthACL, UUPSUpgradeable, IIssuan
     }
 
     /// @notice Assigns a certificate printer (the series scope) to a class; 0 clears the assignment
-    /// @dev Only callable by owner; also the backfill path for pre-existing printers
-    function setPrinterClass(address _printer, uint256 _classId) external onlyOwner {
-        IssuanceManagerStorage.executeSetPrinterClass(_printer, _classId);
+    /// @dev Class zero is valid only for unattached printers before activation.
+    function setPrinterClass(address printer, uint256 classId) external onlyCorporateAuthority {
+        _assignScope(printer, classId, 0);
+    }
+
+    function assignPrinterScope(address printer, uint256 classId, uint256 seriesId) external onlyCorporateAuthority {
+        _assignScope(printer, classId, seriesId);
+    }
+
+    function _assignScope(address printer, uint256 classId, uint256 seriesId) private {
+        IssuanceManagerStorage.IssuanceManagerData storage s = IssuanceManagerStorage.issuanceManagerStorage();
+        IssuanceManagerStorage.executeSetPrinterClass(printer, classId);
+        ++s.inventoryVersion;
+        if (s.capitalizationManager != address(0) && IGovernedPrinter(printer).capitalizationManager() != address(0)) {
+            ICapitalizationHook(s.capitalizationManager).onPrinterClassChanged(printer, classId, seriesId);
+        } else if (seriesId != 0) revert InvalidBinding();
     }
 
     /// @notice Gets a class designation by ID
@@ -423,7 +505,7 @@ contract IssuanceManager is Initializable, BorgAuthACL, UUPSUpgradeable, IIssuan
     /// @param _newImplementation Address of the new implementation
     function upgradeCertPrinterBeaconImplementation(
         address _newImplementation
-    ) external onlyOwner {
+    ) external onlyCorporateAuthority {
         if (
             IIssuanceManagerFactory(IssuanceManagerStorage.getUpgradeFactory())
                 .getCyberCertPrinterRefImplementation() != _newImplementation
@@ -452,7 +534,7 @@ contract IssuanceManager is Initializable, BorgAuthACL, UUPSUpgradeable, IIssuan
     /// @param _newImplementation Address of the new implementation
     function upgradeScripBeaconImplementation(
         address _newImplementation
-    ) external onlyOwner {
+    ) external onlyCorporateAuthority {
         if (
             IIssuanceManagerFactory(IssuanceManagerStorage.getUpgradeFactory())
                 .getCyberScripRefImplementation() != _newImplementation
@@ -531,6 +613,10 @@ contract IssuanceManager is Initializable, BorgAuthACL, UUPSUpgradeable, IIssuan
         address oldUriBuilder = IssuanceManagerStorage.getUriBuilder();
         IssuanceManagerStorage.setUriBuilder(_uriBuilder);
         emit UriBuilderUpdated(_uriBuilder, oldUriBuilder);
+    }
+
+    function splitVault(address printer, uint256 id, uint64 n, uint64 d, uint8 step) external returns (uint256) {
+        return SplitLedger.vault(printer, id, n, d, step);
     }
 
     function setScripRatio(
@@ -806,7 +892,7 @@ contract IssuanceManager is Initializable, BorgAuthACL, UUPSUpgradeable, IIssuan
     /// and the CyberCorp owner can decide if or when he wants to perform the upgrade
     function _authorizeUpgrade(
         address newImplementation
-    ) internal override onlyOwner {
+    ) internal view override onlyCorporateAuthority {
         if (
             IIssuanceManagerFactory(IssuanceManagerStorage.getUpgradeFactory())
                 .getRefImplementation() != newImplementation

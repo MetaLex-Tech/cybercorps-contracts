@@ -24,6 +24,10 @@ library FactoryDeploymentLib {
         }
     }
 
+    function requireNamespaces(address[2] memory modules, bytes32 salt) internal view {
+        for (uint256 i; i < modules.length; ++i) requireNamespace(modules[i], salt);
+    }
+
     function requireNamespaces(address[4] memory factories, bytes32 salt) internal view {
         for (uint256 i; i < factories.length; ++i) requireNamespace(factories[i], salt);
     }

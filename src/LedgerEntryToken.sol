@@ -45,6 +45,7 @@ import "openzeppelin-contracts-upgradeable/proxy/utils/Initializable.sol";
 import "./interfaces/IIssuanceManager.sol";
 import "./interfaces/ITransferRestrictionHook.sol";
 import "./storage/LedgerEntryTokenStorage.sol";
+import {LedgerEntryTokenMetadata} from "./storage/LedgerEntryTokenMetadata.sol";
 import "./interfaces/ILedgerEntryToken.sol";
 import "./interfaces/IUriBuilder.sol";
 import "./interfaces/ICyberAgreementRegistry.sol";
@@ -98,16 +99,39 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
         
         LedgerEntryTokenStorage.CyberCertStorage storage s = LedgerEntryTokenStorage.cyberCertStorage();
         s.issuanceManager = _issuanceManager;
-        s.defaultLegend = _defaultLegend;
+        LedgerEntryTokenMetadata.initializeMetadata(_defaultLegend, _certificateUri, _seriesData);
         s.securityType = _securityType;
         s.securitySeries = _securitySeries;
-        s.certificateUri = _certificateUri;
         s.endorsementRequired = true;
         // `transferable` and `legalTransferable` both stay false on purpose. A new printer issues freely
         // (issuance skips both gates), but holders cannot move the certificate and the register cannot
         // change until an admin opens each one. Secondary trading is therefore an explicit act per SPV.
         s.extension = _extension;
-        s.seriesData = _seriesData;
+    }
+
+    /// @dev Only the attached book can write a lot validated against the locked enumeration.
+    function rewriteSplitUnits(uint256 tokenId, uint256 units) external {
+        LedgerEntryTokenStorage.CyberCertStorage storage s = LedgerEntryTokenStorage.cyberCertStorage();
+        if (msg.sender != s.capitalizationManager) revert LedgerEntryTokenStorage.ManagerBound();
+        s.certificateDetails[tokenId].unitsRepresented = units;
+        emit ILedgerEntryToken.CertificateDetailsUpdated(tokenId);
+    }
+
+    function capitalizationManager() external view returns (address) {
+        return LedgerEntryTokenStorage.cyberCertStorage().capitalizationManager;
+    }
+
+    function setCapitalizationManager(address manager) external onlyIssuanceManager {
+        LedgerEntryTokenStorage.CyberCertStorage storage s = LedgerEntryTokenStorage.cyberCertStorage();
+        if (manager.code.length == 0 || s.capitalizationManager != address(0)) {
+            revert LedgerEntryTokenStorage.ManagerBound();
+        }
+        s.capitalizationManager = manager;
+    }
+
+    function lotState(uint256 id) external view returns (address, uint256, uint256) {
+        if (!_exists(id)) revert ILedgerEntryToken.TokenDoesNotExist();
+        return LedgerEntryTokenStorage.lotState(id);
     }
 
     function updateIssuanceManager(address _issuanceManager) external onlyIssuanceManager {
@@ -150,8 +174,8 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
         CertificateDetails memory details
     ) external onlyIssuanceManager returns (uint256) {
 
-        _safeMint(to, tokenId);
         LedgerEntryTokenStorage.recordMint(tokenId, to, details);
+        _safeMint(to, tokenId);
         return tokenId;
     }
 
@@ -198,8 +222,8 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
         CertificateDetails memory details,
         string memory ownerName
     ) external onlyIssuanceManager returns (uint256) {
-        _safeMint(to, tokenId);
         LedgerEntryTokenStorage.recordMintFromAndAssign(sourceTokenId, tokenId, owner, details, ownerName);
+        _safeMint(to, tokenId);
         return tokenId;
     }
 
@@ -231,7 +255,7 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
     // as registrar, on the owner's signature carried in the endorsement.
     function addEndorsement(uint256 tokenId, Endorsement memory newEndorsement) public {
         if(msg.sender != LedgerEntryTokenStorage.cyberCertStorage().issuanceManager && msg.sender != legalOwnerOf(tokenId)) revert ILedgerEntryToken.InvalidEndorsement();
-        LedgerEntryTokenStorage.recordEndorsement(tokenId, newEndorsement);
+        LedgerEntryTokenMetadata.recordEndorsement(tokenId, newEndorsement);
     }
 
     function addIssuerSignature(
@@ -253,13 +277,13 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
         bytes memory signature,
         bytes32 agreementId
     ) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.endorseCertificate(tokenId, endorser, signature, agreementId);
+        LedgerEntryTokenMetadata.endorseCertificate(tokenId, endorser, signature, agreementId);
     }
 
     /// @notice Overrides a certificate's Rule 144(d)(3) tacking anchor (tackedFromAcquisitionDate).
     /// @dev Rewrites only that field in the cert's FundInterestData; other fields are preserved.
     function updateCertificateTackedFromAcquisitionDate(uint256 tokenId, uint64 ts) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.updateTackedFromAcquisitionDate(tokenId, ts);
+        LedgerEntryTokenMetadata.updateTackedFromAcquisitionDate(tokenId, ts);
     }
 
     /// @dev Goes through _update with msg.sender as the authorizer, so moving someone else's possession needs
@@ -344,18 +368,12 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
     // tally is decremented via `recordVoidLegalOwner` (after the status flip).
     function voidCert(uint256 tokenId) external onlyIssuanceManagerOrAdmin {
         if (!_exists(tokenId)) revert ILedgerEntryToken.TokenDoesNotExist();
-        LedgerEntryTokenStorage.setSecurityStatus(tokenId, SecurityStatus.Void);
-        LedgerEntryTokenStorage.recordVoidLegalOwner(tokenId);
-        emit ILedgerEntryToken.CertificateVoided(tokenId, block.timestamp);
+        LedgerEntryTokenStorage.setVoided(tokenId, true);
     }
 
-    // As explained in `voidCert()`. Un-voiding restores the lot's contribution to the look-through tally,
-    // so `recordUnvoidLegalOwner` runs after the status is set back to Assigned.
     function unvoidCert(uint256 tokenId) external onlyIssuanceManagerOrAdmin {
         if (!_exists(tokenId)) revert ILedgerEntryToken.TokenDoesNotExist();
-        LedgerEntryTokenStorage.setSecurityStatus(tokenId, SecurityStatus.Assigned);
-        LedgerEntryTokenStorage.recordUnvoidLegalOwner(tokenId);
-        emit ILedgerEntryToken.CertificateUnvoided(tokenId, block.timestamp);
+        LedgerEntryTokenStorage.setVoided(tokenId, false);
     }
 
     function isVoided(uint256 tokenId) external view returns (bool) {
@@ -368,7 +386,7 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
     // URI storage functionality
     function tokenURI(uint256 tokenId) public view virtual override(ERC721Upgradeable, IERC721Metadata) returns (string memory) {
         if (!_exists(tokenId)) revert ILedgerEntryToken.URIQueryForNonexistentToken();
-        return LedgerEntryTokenStorage.tokenURI(tokenId);
+        return LedgerEntryTokenMetadata.tokenURI(tokenId);
     }
 
    /* // URI storage functionality
@@ -496,11 +514,11 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
     }
 
     function addDefaultLegend(string memory newLegend) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.addLegend(0, true, newLegend);
+        LedgerEntryTokenMetadata.addLegend(0, true, newLegend);
     }
 
     function removeDefaultLegendAt(uint256 index) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.removeLegendAt(0, true, index);
+        LedgerEntryTokenMetadata.removeLegendAt(0, true, index);
     }
 
     function getDefaultLegendAt(uint256 index) external view returns (string memory) {
@@ -515,11 +533,11 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
     }
 
     function addDefaultRestrictiveLegend(RestrictiveLegend memory newLegend) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.addRestrictiveLegend(0, true, newLegend);
+        LedgerEntryTokenMetadata.addRestrictiveLegend(0, true, newLegend);
     }
 
     function removeDefaultRestrictiveLegendAt(uint256 index) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.removeRestrictiveLegendAt(0, true, index);
+        LedgerEntryTokenMetadata.removeRestrictiveLegendAt(0, true, index);
     }
 
     function getDefaultRestrictiveLegendAt(uint256 index) external view returns (RestrictiveLegend memory) {
@@ -534,11 +552,11 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
     }
 
     function addCertLegend(uint256 tokenId, string memory newLegend) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.addLegend(tokenId, false, newLegend);
+        LedgerEntryTokenMetadata.addLegend(tokenId, false, newLegend);
     }
 
     function removeCertLegendAt(uint256 tokenId, uint256 index) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.removeLegendAt(tokenId, false, index);
+        LedgerEntryTokenMetadata.removeLegendAt(tokenId, false, index);
     }   
 
     function getCertLegendAt(uint256 tokenId, uint256 index) external view returns (string memory) {
@@ -553,11 +571,11 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
     }
 
     function addCertRestrictiveLegend(uint256 tokenId, RestrictiveLegend memory newLegend) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.addRestrictiveLegend(tokenId, false, newLegend);
+        LedgerEntryTokenMetadata.addRestrictiveLegend(tokenId, false, newLegend);
     }
 
     function removeCertRestrictiveLegendAt(uint256 tokenId, uint256 index) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.removeRestrictiveLegendAt(tokenId, false, index);
+        LedgerEntryTokenMetadata.removeRestrictiveLegendAt(tokenId, false, index);
     }
 
     function getCertRestrictiveLegendAt(uint256 tokenId, uint256 index) external view returns (RestrictiveLegend memory) {
@@ -679,13 +697,13 @@ contract LedgerEntryToken is Initializable, ERC721EnumerableUpgradeable, ILedger
 
     /// @notice Seed a legacy holder's zero custody counter from their current balance.
     function initializeHolderCount(address holder) external onlyIssuanceManagerOrAdmin {
-        LedgerEntryTokenStorage.initializeHolderCount(holder);
+        LedgerEntryTokenMetadata.initializeHolderCount(holder);
     }
 
     /// @notice Backfill the base acquisitionTimestamp from FundInterestExtensionV3 data. Permissionless and
-    /// idempotent; batch over the supply. See LedgerEntryTokenStorage.backfillAcquisitionTimestamp.
+    /// idempotent; batch over the supply. See LedgerEntryTokenMetadata.backfillAcquisitionTimestamp.
     function backfillAcquisitionTimestamps(uint256 startIndex, uint256 count) external {
-        LedgerEntryTokenStorage.backfillAcquisitionTimestamp(startIndex, count);
+        LedgerEntryTokenMetadata.backfillAcquisitionTimestamp(startIndex, count);
     }
 
     /// @notice Wire the LeXcheXBadge the look-through tally samples. Set before the first mint on a new
