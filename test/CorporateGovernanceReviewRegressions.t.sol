@@ -617,6 +617,103 @@ contract CorporateGovernanceReviewRegressionsTest is Test {
         assertEq(im.printersLength(), 33);
     }
 
+    /// @notice Series-scoped proposals must reject undefined series (and zero class IDs) at proposal
+    /// time so stale classA=0 cannot survive a parent-class split or bump classEpoch[0] on execution.
+    function test_unresolvedSeriesScopeRejectedAndDoesNotInvalidateClassZero() public {
+        _mint(first, alice, 100);
+        boardSetsRules = true;
+        _installAndActivate(1000);
+
+        // Enable DefineClass, DefineSeries, SeriesCap, VotingRate, Conversion, PreapproveCertificates.
+        Actions.PolicyChange[] memory changes = new Actions.PolicyChange[](6);
+        changes[0] = Actions.PolicyChange(Actions.Kind.DefineClass, 0, _boardOnlyPolicy());
+        changes[1] = Actions.PolicyChange(Actions.Kind.DefineSeries, 0, _boardOnlyPolicy());
+        changes[2] = Actions.PolicyChange(Actions.Kind.SeriesCap, 0, _boardOnlyPolicy());
+        changes[3] = Actions.PolicyChange(Actions.Kind.VotingRate, 0, _boardOnlyPolicy());
+        changes[4] = Actions.PolicyChange(Actions.Kind.Conversion, 0, _boardOnlyPolicy());
+        changes[5] = Actions.PolicyChange(Actions.Kind.PreapproveCertificates, 0, _boardOnlyPolicy());
+        uint64 t = uint64(block.timestamp);
+        vm.startPrank(body);
+        gm.proposeAndExecute(Actions.Kind.Policy, abi.encode(changes), EVIDENCE, t + 500);
+
+        // Define class 2 so we can test cross-class isolation.
+        gm.proposeAndExecute(
+            Actions.Kind.DefineClass,
+            abi.encode(
+                Actions.ClassTerms(2, SecurityClass.PreferredStock, "", address(0), ""),
+                Actions.Limit(2, Cap.Status.Capped, 1000),
+                uint64(1),
+                uint64(1)
+            ),
+            EVIDENCE,
+            t + 500
+        );
+
+        // Undefined series 99 must be rejected at propose time for SeriesCap, VotingRate, Conversion.
+        bytes memory seriesCapData = abi.encode(Actions.Limit(99, Cap.Status.Capped, 500));
+        bytes memory seriesRateData = abi.encode(Voting.Rate(Voting.Scope(true, 99), 0, 0, 2, 1));
+        bytes memory seriesConvData = abi.encode(Voting.Scope(true, 99), uint128(2), uint64(1), uint64(1));
+        bytes memory zeroClassRateData = abi.encode(Voting.Rate(Voting.Scope(false, 0), 0, 0, 2, 1));
+        bytes memory zeroClassConvData = abi.encode(Voting.Scope(false, 0), uint128(2), uint64(1), uint64(1));
+
+        vm.expectRevert(Actions.BadAction.selector);
+        gm.propose(Actions.Kind.SeriesCap, seriesCapData, EVIDENCE, t - 1, t + 100, t + 500);
+        vm.expectRevert(Actions.BadAction.selector);
+        gm.propose(Actions.Kind.VotingRate, seriesRateData, EVIDENCE, t - 1, t + 100, t + 500);
+        vm.expectRevert(Actions.BadAction.selector);
+        gm.propose(Actions.Kind.Conversion, seriesConvData, EVIDENCE, t - 1, t + 100, t + 500);
+        vm.expectRevert(Actions.BadAction.selector);
+        gm.propose(Actions.Kind.VotingRate, zeroClassRateData, EVIDENCE, t - 1, t + 100, t + 500);
+        vm.expectRevert(Actions.BadAction.selector);
+        gm.propose(Actions.Kind.Conversion, zeroClassConvData, EVIDENCE, t - 1, t + 100, t + 500);
+
+        // Now define series 99 under parent class 1.
+        gm.proposeAndExecute(
+            Actions.Kind.DefineSeries,
+            abi.encode(Actions.Limit(99, Cap.Status.Capped, 400), uint128(1)),
+            EVIDENCE,
+            t + 500
+        );
+
+        // Open an unrelated proposal on class 2 and snapshot PreapproveCertificates epoch on class 2.
+        uint256 class2Update = gm.propose(
+            Actions.Kind.UpdateClass,
+            abi.encode(Actions.ClassTerms(2, SecurityClass.PreferredStock, "ipfs://v2", address(0), "")),
+            EVIDENCE,
+            t - 1,
+            t + 100,
+            t + 500
+        );
+        uint256 preapproveEpochBefore = gm.authorizationEpoch(Actions.Kind.PreapproveCertificates, 2, 0);
+
+        // Once series 99 exists, SeriesCap, VotingRate, and Conversion resolve classA = 1.
+        uint256 seriesRate = gm.propose(Actions.Kind.VotingRate, seriesRateData, EVIDENCE, t - 1, t + 100, t + 500);
+        assertEq(gm.proposals(seriesRate).classA, 1);
+
+        // Executing series 99's VotingRate bumps classEpoch[1] only, leaving class 2 and classEpoch[0] untouched.
+        gm.execute(seriesRate, seriesRateData);
+        assertEq(uint256(gm.state(class2Update)), uint256(Gov.State.Approved));
+        assertEq(gm.authorizationEpoch(Actions.Kind.PreapproveCertificates, 2, 0), preapproveEpochBefore);
+
+        // SeriesCap and Conversion proposals for series 99 bind to parent class 1 and are invalidated by a class 1 split.
+        uint256 seriesCap = gm.propose(Actions.Kind.SeriesCap, seriesCapData, EVIDENCE, t - 1, t + 100, t + 500);
+        uint256 seriesConv = gm.propose(Actions.Kind.Conversion, seriesConvData, EVIDENCE, t - 1, t + 100, t + 500);
+        assertEq(gm.proposals(seriesCap).classA, 1);
+        assertEq(gm.proposals(seriesConv).classA, 1);
+
+        gm.proposeAndExecute(
+            Actions.Kind.Split,
+            abi.encode(Cap.SplitTerms(1, 2, 1, Cap.Status.Undeclared, 0)),
+            EVIDENCE,
+            t + 500
+        );
+        vm.stopPrank();
+
+        assertEq(uint256(gm.state(seriesCap)), uint256(Gov.State.Invalidated));
+        assertEq(uint256(gm.state(seriesConv)), uint256(Gov.State.Invalidated));
+        assertEq(uint256(gm.state(class2Update)), uint256(Gov.State.Approved));
+    }
+
     function _yes() private pure returns (bool[] memory choices) {
         choices = new bool[](1);
         choices[0] = true;

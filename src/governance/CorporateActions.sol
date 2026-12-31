@@ -192,7 +192,9 @@ library CorporateActions {
     }
 
     function _classOf(CapitalizationManager cm, Voting.Scope memory scope) private view returns (uint128) {
-        return scope.series ? uint128(cm.parentClass(scope.id)) : scope.id;
+        uint128 c = scope.series ? uint128(cm.parentClass(scope.id)) : scope.id;
+        if (c == 0) revert BadAction();
+        return c;
     }
 
     /// @dev Neither constituent approval can be weakened by combining two policies.

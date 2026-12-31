@@ -101,7 +101,7 @@ library PolicyBook {
             // Competing rule changes and class IDs were approved against the replaced state.
             ++b.kindEpoch[kind];
         } else if (kind != Actions.Kind.DefineSeries) {
-            ++b.classEpoch[classA];
+            if (classA != 0) ++b.classEpoch[classA];
             if (classB != 0) ++b.classEpoch[classB];
         }
         return true;
