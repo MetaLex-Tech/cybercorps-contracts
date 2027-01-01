@@ -16,12 +16,13 @@ structure Position where
 
 structure Pool where
   assets : Nat
+  nominal : Nat
   index : Nat
   scale : Nat
   rows : List Position
   deriving DecidableEq
 
-def empty : Pool := ⟨0, one, 0, []⟩
+def empty : Pool := ⟨0, 0, one, 0, []⟩
 
 def claim (m s : Nat) (e : Position) : Nat :=
   balance e.units m e.snapshot (s - e.scale)
@@ -94,16 +95,19 @@ private theorem reducedSum (k m s r a : Nat) (rows : List Position)
       (ih (fun x hx => valid x (by simp [hx])))
 
 def deposit (p : Pool) (n : Nat) : Pool :=
-  {p with assets := p.assets + n, rows := ⟨n, p.index, p.scale⟩ :: p.rows}
+  {p with assets := p.assets + n, nominal := p.assets + n, rows := ⟨n, p.index, p.scale⟩ :: p.rows}
 
 def checkpoint (p : Pool) (l : List Position) (e : Position) (u : List Position)
     (add take : Nat) : Pool :=
   let n := claim p.index p.scale e + add - take
-  {p with assets := p.assets + add - take, rows := l ++ ⟨n, p.index, p.scale⟩ :: u}
+  {p with
+    assets := p.assets + add - take
+    nominal := p.assets + add - take
+    rows := l ++ ⟨n, p.index, p.scale⟩ :: u}
 
 def loss (p : Pool) (r : Nat) : Pool :=
   let i := reduce p.index p.scale r p.assets
-  ⟨r, i.1, i.2, p.rows⟩
+  ⟨r, r, i.1, i.2, p.rows⟩
 
 -- A fresh deposit adds a row. A later deposit or direct debit replaces exactly
 -- one row and discards its fractional part. A shared loss leaves rows alone.
@@ -118,6 +122,18 @@ inductive Reach : Pool → Prop
   | share {p} (prev : Reach p) (r : Nat) (positive : 0 < r) (within : r ≤ p.assets) :
       Reach (loss p r)
   | reset {p} (prev : Reach p) : Reach empty
+
+def price (p : Pool) : Nat :=
+  if p.nominal = 0 then 0 else p.assets * 10^27 / p.nominal
+
+theorem nominalEquals {p} (reach : Reach p) :
+    p.nominal = p.assets ∧ price p = (if p.assets = 0 then 0 else 10^27) := by
+  have same : p.nominal = p.assets := by cases reach <;> rfl
+  refine ⟨same, ?_⟩
+  simp only [price, same]
+  split
+  · rfl
+  next h => rw [Nat.mul_comm, Nat.mul_div_cancel _ (Nat.pos_of_ne_zero h)]
 
 theorem sound {p} (reach : Reach p) : Sound p := by
   induction reach with
