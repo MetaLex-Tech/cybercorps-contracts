@@ -253,6 +253,14 @@ forge test --use solc:0.8.28 --via-ir --optimize --optimizer-runs 15 -vvv --nmc 
 forge test --use solc:0.8.28 --via-ir --optimize --optimizer-runs 15 -vvv --mc ForkTest --nmc AdhocTest --threads 1 --cups 10
 ```
 
+### Protocol invariants
+
+The [protocol catalogue](formal/README.md) links rules to Solidity and Lean.
+Start with the [state invariants](formal/state.md) and the
+[source index](formal/sources.md). The [local checks](formal/README.md#reproduce-the-checks)
+compare selected model results with Foundry. The guide identifies the source
+revision, assumptions and limits of each proof.
+
 ---
 
 ## Documentation
