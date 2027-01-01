@@ -200,7 +200,49 @@ def cases : IO Unit := do
         let held := Escrow.held {terms, status := t.phase}
         let settled := t.phase == .finalized
         emitRow "payment" [expiry, now, prefixCode, k, result.isSome.toNat, phase, t.signedA.toNat,
-          t.signedB.toNat, t.voided.toNat, held, if settled then net else 0, if settled then fee else 0]
+          t.signedB.toNat, t.voided.toNat, held, if settled then net else 0, if settled then fee else 0,
+          t.askedA.toNat, t.askedB.toNat]
+
+-- Five independent agreements use one token, different face amounts, and
+-- fee configurations that change again before the first call. The final
+-- agreement exempts the recipient because the platform is the recipient.
+def pooled : IO Unit := do
+  let fees : Array Fees.Terms := #[
+    ⟨10000 * 10^6,10,1000,1,2⟩, ⟨10000 * 10^6+1,37,1000,1,3⟩, ⟨100,100,1000,1,2⟩,
+    ⟨12345,0,1000,1,3⟩, ⟨11,1000,1000,1,1⟩]
+  let mut agreements := Array.replicate 5 ({} : Agreement)
+  let mut pool : Escrow.Pool :=
+    {entries := fees.toList.map (fun t => Settlement.entry t {}), balance := 7}
+  let mut balances := #[0,0,0,0]
+  let mut now := 99
+  let steps : List (Nat × Nat) :=
+    [(0,2),(1,1),(1,2),(2,1),(3,2),(0,1),(2,3),(0,8),(1,4),(4,1),(4,3),(0,9),(0,4),
+     (3,11),(1,4),(2,10),(0,10),(0,10),(3,2),(3,0),(3,4),(3,11),(3,11),(4,4)]
+  for (i,k) in steps do
+    if k == 0 then
+      now := 101
+      continue
+    let some cmd := commands[k-1]? | throw (IO.userError "unknown action")
+    let some f := fees[i]? | throw (IO.userError "unknown terms")
+    let some s := agreements[i]? | throw (IO.userError "unknown agreement")
+    let some p := Checked.run Checked.payment f | throw (IO.userError "invalid fee")
+    let result := Payment.run s 100 now cmd
+    if let some t := result then
+      let inCash := Settlement.credit cmd f
+      let outCash := Settlement.debit cmd f p s t
+      pool := Settlement.replace pool (pool.entries.take i) (pool.entries.drop (i+1))
+        (Settlement.entry f s) (Settlement.entry f t) inCash outCash
+      if t.phase == .finalized then
+        balances := balances.set! f.recipient (balances[f.recipient]! + p.1)
+        balances := balances.set! f.platform (balances[f.platform]! + p.2)
+      agreements := agreements.set! i t
+    unless pool.total == Escrow.due pool.entries && pool.balance == pool.total + 7 do
+      throw (IO.userError "inconsistent payment pool")
+    let statuses := agreements.toList.map fun a =>
+      match a.phase with
+      | .pending => 1 | .paid => 2 | .finalized => 3 | .voided => 4
+    emitRow "pooled" ([i,k,now,result.isSome.toNat,pool.total,pool.balance,
+      balances[1]!,balances[2]!,balances[3]!] ++ statuses)
 
 end Paid
 
@@ -454,6 +496,7 @@ def main : IO Unit := do
   Trades.replay
   allocations
   Paid.cases
+  Paid.pooled
   Tracker.trace
   Fungible.trace
   Weighted.trace
