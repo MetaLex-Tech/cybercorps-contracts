@@ -513,6 +513,24 @@ def validate : IO Unit := do
 
 end Extensions
 
+-- Each timed EOI deposits and commits 100 base units. Mark the minimum,
+-- then try settlement, owner rejection or investor recall around expiry.
+def minimumTests : IO Unit := do
+  let expiry := 604800
+  for price in [Round.wad, 3 * Round.wad] do
+    for now in [expiry - 1, expiry, expiry + 1] do
+      for action in [0, 1, 2] do
+        let reason :=
+          if action = 0 then if now ≤ expiry then 0 else 1
+          else if action = 2 && now < expiry then 2
+          else if Round.releaseAllowed true now expiry then 0 else 3
+        let after :=
+          if reason ≠ 0 then Minimum.sample
+          else if action = 0 then Minimum.settle Minimum.sample [0] 100 6 price
+          else Minimum.refund Minimum.sample [0] 100
+        emitRow "minimum" [price, now, action, reason, after.book.raised, after.book.total,
+          after.released + after.dust]
+
 def main : IO Unit := do
   payments
   indices
@@ -522,6 +540,7 @@ def main : IO Unit := do
   Trades.replay
   Trades.quotes
   allocations
+  minimumTests
   Paid.cases
   Paid.pooled
   Tracker.trace

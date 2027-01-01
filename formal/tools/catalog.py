@@ -352,8 +352,32 @@ def summary(rows, theorems):
         file.name: file.read_text().splitlines()[0].removeprefix("# ")
         for file in (HERE / "catalog").glob("*.md")
     }
+    questions = {
+        "State": "What stays true at the specified observation points?",
+        "Guard": "What must hold for this action or branch?",
+        "Step": "What does the successful action change or preserve?",
+        "Value": "What value does the function compute?",
+        "Limit": "Which stronger interpretation fails or exceeds the implementation?",
+        "Trust": "Which premise depends on a caller, another system or the initial state?",
+        "Progress": "Which later action or response is needed?",
+    }
+    counts = Counter(row[1] for row in rows)
+    linked = Counter(row[1] for row in rows if row[3])
+    rules = sum(counts[k] for k in ("State", "Guard", "Step", "Value"))
     table = [
         "<!-- counts:start -->",
+        "",
+        "| Kind | Entries | With a Lean link | Question |",
+        "|---|---:|---:|---|",
+        *(f"| {k} | {counts[k]} | {linked[k]} | {q} |" for k, q in questions.items()),
+        "",
+        (
+            f"There are **{rules} rules about the implementation** and "
+            f"**{len(rows) - rules} limits, assumptions and progress requirements**. "
+            "The counting unit is one reviewable rule about a particular operation or relationship. "
+            "Related clauses sometimes share a row. A single quantified formula could combine many rows. "
+            "The count gives no minimum specification size and no proof that the list characterizes every observable behavior."
+        ),
         "",
         "| Chapter | Entries | State | With a Lean link |",
         "|---|---:|---:|---:|",

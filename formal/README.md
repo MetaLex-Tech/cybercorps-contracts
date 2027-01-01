@@ -2,7 +2,7 @@
 
 [State invariants](state.md) · [Source coverage](sources.md) · [Prior findings and decisions](history.md) · [Reproduce the checks](#reproduce-the-checks)
 
-Start with the [40 state invariants](state.md). Each row links to the Solidity declarations and to Lean theorems about the corresponding model. The ten chapters below also cover when a call can succeed, what it changes, how it computes a result and what it needs from another system.
+Start with the [state invariants](state.md). Each row links to Solidity declarations and Lean theorems about the corresponding model. The ten chapters below also cover when a call can succeed, what it changes, how it computes a result and what it needs from another system.
 
 The source is [develop at 10db2c1](https://github.com/MetaLex-Tech/cybercorps-contracts/tree/10db2c1f42933198c5b9d9fdd89fd58b1001a649/src). At that revision CyberCorp, IssuanceManager, LedgerEntryToken and CyberScrip declare version 5. DealManager declares 5.2, RoundManager 5.3 and PaymentAgreementFinalizer 1.0. An individual company can run different code. No live proxy, chain state or company records were checked.
 
@@ -10,19 +10,19 @@ The source is [develop at 10db2c1](https://github.com/MetaLex-Tech/cybercorps-co
 
 A state invariant holds in every reachable state of a specified model. For example, after any sequence of modeled deposits and withdrawals, the sum of rounded claims cannot exceed vault assets. A guard says when a transition is allowed. A step describes the effect of that transition. A value rule describes a computation. A safe balance alone does not tell us who can withdraw, how much they receive or whether a withdrawal ever completes.
 
+<!-- counts:start -->
+
 | Kind | Entries | With a Lean link | Question |
 |---|---:|---:|---|
-| State | 40 | 40 | What stays true at the specified observation points? |
-| Guard | 146 | 28 | What must hold for this action or branch? |
-| Step | 104 | 31 | What does the successful action change or preserve? |
+| State | 41 | 41 | What stays true at the specified observation points? |
+| Guard | 146 | 29 | What must hold for this action or branch? |
+| Step | 104 | 33 | What does the successful action change or preserve? |
 | Value | 73 | 24 | What value does the function compute? |
-| Limit | 22 | 9 | Which stronger interpretation fails or exceeds the implementation? |
+| Limit | 22 | 10 | Which stronger interpretation fails or exceeds the implementation? |
 | Trust | 12 | 1 | Which premise depends on a caller, another system or the initial state? |
 | Progress | 3 | 0 | Which later action or response is needed? |
 
-There are **363 rules about the implementation** and **37 limits, assumptions and progress requirements**. The counting unit is one reviewable rule about a particular operation or relationship. Related clauses sometimes share a row. A single quantified formula could combine many rows. The count gives no minimum specification size and no proof that the list characterizes every observable behavior.
-
-<!-- counts:start -->
+There are **364 rules about the implementation** and **37 limits, assumptions and progress requirements**. The counting unit is one reviewable rule about a particular operation or relationship. Related clauses sometimes share a row. A single quantified formula could combine many rows. The count gives no minimum specification size and no proof that the list characterizes every observable behavior.
 
 | Chapter | Entries | State | With a Lean link |
 |---|---:|---:|---:|
@@ -35,10 +35,10 @@ There are **363 rules about the implementation** and **37 limits, assumptions an
 | [Holder tracking and caps](catalog/holders.md) | 21 | 4 | 14 |
 | [Issuance, scrip and pooled backing](catalog/issuance.md) | 47 | 8 | 21 |
 | [Transfer hooks, pool fees, extensions and legacy shares](catalog/periphery.md) | 42 | 1 | 12 |
-| [Fundraising rounds](catalog/rounds.md) | 35 | 2 | 8 |
-| **Total** | **400** | **40** | **133** |
+| [Fundraising rounds](catalog/rounds.md) | 36 | 3 | 13 |
+| **Total** | **401** | **41** | **138** |
 
-The catalogue links 182 distinct Lean theorems. A link may cover one part of an entry.
+The catalogue links 188 distinct Lean theorems. A link may cover one part of an entry.
 
 <!-- counts:end -->
 
@@ -46,11 +46,13 @@ The catalogue links 182 distinct Lean theorems. A link may cover one part of an 
 
 **The fee ceiling permits more than one payout.** The [written INV-2](../specs/payment-agreement-finalizer.md#L161) allows a zero fee on every payment. On 10,000 base units at 100 basis points, both (10,000, 0) and (9,900, 100) meet its bounds. For distinct nonzero recipients the implementation returns the second pair. [Lean proves both the counterexample and uniqueness under the exact formula](Cyber/Fees.lean). It also [checks that formula against the extracted function](Cyber/FeeProof.lean), including short circuits and checked arithmetic.
 
-**A void can change the price per surviving unit.** For an offer of three units for five, accept one unit twice. The first costs one and the second costs two. Void the first. One unit remains accepted for two, although the standalone floor is one. A subsequent successful acceptance restores the cumulative floor. With a positive price and quantity, the full price is recorded exactly when the full quantity is accepted. Taking all remaining units bypasses the two ticket minima. The [extracted price block](Cyber/QuoteProof.lean) accepts that quantity exactly when total price times total units fits a uint256. Other guards can still refuse the trade. See [OFFER-12 through OFFER-15 and OFFER-30](catalog/deals.md), [the general proof](Cyber/Trade.lean) and [both buy and sell replays](CompareLifecycle.t.sol).
+**A void can change the price per surviving unit.** For an offer of three units priced at five base units, accept one unit twice. The first costs one and the second costs two. Void the first. One unit remains accepted for two, although the standalone floor is one. A subsequent successful acceptance restores the cumulative floor. With a positive price and quantity, the full price is recorded exactly when the full quantity is accepted. Taking all remaining units bypasses the two ticket minima. The [extracted price block](Cyber/QuoteProof.lean) accepts that quantity exactly when total price times total units fits a uint256. Other guards can still refuse the trade. See [OFFER-12 through OFFER-15 and OFFER-30](catalog/deals.md), [the general proof](Cyber/Trade.lean) and [both buy and sell replays](CompareLifecycle.t.sol).
 
 **A payment can remain in custody after the registry voids the agreement.** In the [two-party example](Cyber/Payment.lean), both parties request void directly at the registry. Local status stays PAID until cleanup. The [connection to the pool and registry models](Cyber/Settlement.lean) accounts for that balance and the subsequent refund. For a successful call with exact token movements, the surplus over posted obligations stays constant.
 
-**Rounding affects three other quantities.** [ROUND-27](catalog/rounds.md) reproduces a candidate minimum of 100 base units, a charge of 99 and a refund of one. [VAULT-10](catalog/issuance.md) leaves one asset backing two zero rounded claims. [EXT-15](catalog/periphery.md) shows a two-for-one split of three authorized units at par one. The pure helper returns six at par zero, which fails the separate validator. This example changes no printer or company record.
+**A round can meet its commitment minimum and finish below it.** Suppose the minimum is 100 base units and one investor commits exactly 100. With a unit price of 3 × 10¹⁸ and six token decimals the allocation uses 99 and refunds one. If the same commitment expires unsettled, all 100 can be released. The flag stays true in both cases. [ROUND-36](catalog/rounds.md) and its [proof](Cyber/Minimum.lean) account for every unit of the marked commitments. Gross amounts raised can also include separate allocations.
+
+**Rounding affects vault claims and split terms.** [VAULT-10](catalog/issuance.md) leaves one asset backing two zero rounded claims. [EXT-15](catalog/periphery.md) shows a two-for-one split of three authorized units at par one. The pure helper returns six at par zero, which fails the separate validator. This example changes no printer or company record.
 
 ## Where the specification needs a qualification
 
@@ -95,7 +97,7 @@ Most arithmetic uses natural numbers for successful checked Solidity calls. Each
 | [Registry](Cyber/Registry.lean), [Once](Cyber/Once.lean) | Signature and request counts, completion and void flags, key consumption and persistent evidence bindings. The registry projection admits extra sequences. |
 | [Pending](Cyber/Pending.lean), [Payment](Cyber/Payment.lean), [Closing](Cyber/Closing.lean) | The slot argument generalizes beyond two parties. The executable lifecycle uses two named parties, a named payer, valid direct signatures and no conditions. |
 | [Fees](Cyber/Fees.lean), [Escrow](Cyber/Escrow.lean), [Settlement](Cyber/Settlement.lean) | Valid stored terms, an initially empty pool per token, exact transfers and optional donations. The two-party model projects into the registry and cash models. |
-| [Primary](Cyber/Primary.lean), [Trade](Cyber/Trade.lean), [Round](Cyber/Round.lean) | Fresh deals, stable component identity and successful calls. The offer projection isolates cash and reservations per offer. The round proof checks capacity and exact coverage of positive commitments. |
+| [Primary](Cyber/Primary.lean), [Trade](Cyber/Trade.lean), [Round](Cyber/Round.lean), [Minimum](Cyber/Minimum.lean) | Fresh deals, stable component identity and successful calls. The offer projection isolates cash and reservations per offer. The round proof checks capacity and exact coverage of positive commitments. After the minimum is marked met, the proof tracks the original commitments separately from other deposits and allocations. |
 | [Certificate](Cyber/Certificate.lean) | A minted lot with endorsements required. Custody and the printer's registered owner can differ. Registration is a protocol field. Legal title depends on the governing records. |
 | [Scrip](Cyber/Scrip.lean), [Index](Cyber/Index.lean), [Vault](Cyber/Vault.lean) | One printer, positive ratios, no unrelated issuance or edits, and one current snapshot per position. An epoch reset removes prior positions. The backing proof retains fractional exposure before rounding. |
 | [Holders](Cyber/Holders.lean), [Lots](Cyber/Lots.lean), [Tally](Cyber/Tally.lean) | One class book per attached generation. The separate weighted tally assumes completed migration, one row per holder and positive expiries for non-US samples. A completed scan cannot certify its data source. |
@@ -127,12 +129,12 @@ The [comparison runner](tools/compare.py) packs [Lean-generated cases](Vectors.l
 |---|---:|---|
 | [Fees, balance, reduction](Compare.t.sol) | 468 + 2,250 + 620 | Return values and arithmetic refusals, including large shifts and overflow. |
 | [Roles, switches, vault](Compare.t.sol) | 891 + 104 + 207 | Threshold and exact role checks, rotation and stop transitions, deposits, losses, checkpoints and reset. |
-| [Offers and rounds](CompareLifecycle.t.sol) | 62 + 302 + 36 | Buy and sell reservations, refunds, voids, cancellation, 94 accepted and 208 refused price attempts, unit transfer and six-decimal allocations. |
+| [Offers and rounds](CompareLifecycle.t.sol) | 62 + 302 + 36 + 18 | Buy and sell reservations, refunds, voids, cancellation, 94 accepted and 208 refused price attempts, unit transfer six-decimal allocations and settlement, rejection or recall before, at and after expiry. |
 | [Payments and pooled balances](ComparePayment.t.sol) | 1,276 + 23 | Eleven actions from each reachable control state in four deadline settings. Five agreements interleave payments, settlement and voids with distinct terms. |
 | [Tracker, scrip, weighted tally](CompareHolders.t.sol) | 127 + 223 + 116 | Generation changes, plan labels, cap and freeze behavior, sampled weights, lapsed deadlines and batch refreshes. |
 | [Share layers, series, certificate, SAFO, split](CompareLayers.t.sol) | 216 + 896 + 96 + 512 + 81 | Precedence, empty overrides, validation, computed payment percentage, encoded terms and split arithmetic. |
 
-The 19 tests compared **8,506** cases or steps. They include selected inputs, refusals and successive states of a trace. They do not exhaust Solidity inputs, executions or caller combinations. The independent nonfork selection passed 1,867 tests across 106 suites at the same source revision. These results do not establish deployment or integration acceptance.
+The 20 tests compared **8,524** cases or steps. They include selected inputs, refusals and successive states of a trace. They do not exhaust Solidity inputs, executions or caller combinations. The independent nonfork selection passed 1,867 tests across 106 suites at the same source revision. These results do not establish deployment or integration acceptance.
 
 ## Updating the catalogue
 

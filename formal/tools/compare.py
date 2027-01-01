@@ -24,6 +24,7 @@ SHAPES = {
     "trade": (62, 11),
     "quote": (302, 10),
     "round": (36, 6),
+    "minimum": (18, 7),
     "payment": (1276, 14),
     "pooled": (23, 14),
     "tracker": (127, 20),

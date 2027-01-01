@@ -136,6 +136,80 @@ contract CompareRound is Test {
         payment.approve(manager, type(uint256).max);
     }
 
+    function testLeanMinimum() public {
+        uint256[7][] memory rows = abi.decode(vm.readFileBinary("test/res/minimum.bin"), (uint256[7][]));
+        uint256 initial = vm.snapshotState();
+        address officer = vm.addr(OFFICER);
+        address investor = vm.addr(INVESTOR);
+        for (uint256 i; i < rows.length; ++i) {
+            assertTrue(vm.revertToState(initial));
+            uint256[7] memory r = rows[i];
+            uint256 beforePayment = payment.balanceOf(investor);
+            vm.startPrank(officer);
+            bytes32 id = CyberCorpHelper.createRound(
+                rm,
+                address(payment),
+                CyberCorpHelper.TEMPLATE_ID,
+                1_000_000e6,
+                1,
+                100_000e6,
+                r[0],
+                10_000_000e18,
+                RoundType.FounderApproved,
+                OFFICER,
+                corp,
+                false
+            );
+            rm.setRoundMinimum(id, 100, block.timestamp + 30 days);
+            vm.stopPrank();
+            vm.startPrank(investor);
+            (bytes32 agreement,) = CyberCorpHelper.submitEOI(rm, registry, id, 1, 1, 100, officer, INVESTOR);
+            vm.stopPrank();
+            uint256 expiry = rm.getEscrowDetails(agreement).expiry;
+            assertEq(expiry, block.timestamp + 7 days);
+            bytes32[] memory ids = new bytes32[](1);
+            ids[0] = agreement;
+            uint256[] memory amounts = new uint256[](1);
+            vm.startPrank(officer);
+            amounts[0] = 99;
+            rm.setCommitments(ids, amounts);
+            vm.expectRevert(RoundManager.MinimumNotMet.selector);
+            rm.markMinimumMet(id, ids);
+            amounts[0] = 101;
+            rm.setCommitments(ids, amounts);
+            assertEq(rm.getCommittedAmount(agreement), 100);
+            rm.markMinimumMet(id, ids);
+            vm.expectRevert(RoundManager.MinimumAlreadyMet.selector);
+            rm.markMinimumMet(id, ids);
+            amounts[0] = 0;
+            vm.expectRevert(RoundManager.MinimumAlreadyMet.selector);
+            rm.setCommitments(ids, amounts);
+            vm.stopPrank();
+            vm.warp(expiry - 7 days + r[1]);
+            if (r[3] == 1) vm.expectRevert(RoundManager.EOIExpired.selector);
+            if (r[3] == 2) vm.expectRevert(RoundManager.EOINotExpired.selector);
+            if (r[3] == 3) vm.expectRevert(abi.encodeWithSelector(RoundManager.CommitmentLocked.selector, agreement));
+            if (r[2] == 0) {
+                rm.settle(ids);
+            } else if (r[2] == 1) {
+                vm.prank(officer);
+                rm.reject(agreement, false);
+            } else {
+                vm.prank(investor);
+                rm.recallEOI(agreement, false);
+            }
+            (uint256 minimum,, bool met, uint256 raised, uint256 committed) = rm.getRoundMinimum(id);
+            assertEq(minimum, 100);
+            assertTrue(met);
+            assertEq(raised, r[4]);
+            assertEq(committed, r[5]);
+            assertEq(rm.getCommittedAmount(agreement), r[5]);
+            assertEq(payment.balanceOf(address(rm)), r[5]);
+            assertEq(payment.balanceOf(investor), beforePayment - 100 + r[6]);
+            assertEq(raised + committed + r[6], 100);
+        }
+    }
+
     function testLeanRound() public {
         uint256[6][] memory rows = abi.decode(vm.readFileBinary("test/res/round.bin"), (uint256[6][]));
         uint256 initial = vm.snapshotState();
