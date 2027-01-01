@@ -30,7 +30,7 @@ These are navigation checks. Neither a reference nor an entry in a chapter prove
 | [IssuanceManager](../src/IssuanceManager.sol) | 27 | 24 | 1 | 4 | [authority](catalog/authority.md), [issuance](catalog/issuance.md) |
 | [IssuanceManagerFactory](../src/IssuanceManagerFactory.sol) | 6 | 6 | 0 | 2 | [authority](catalog/authority.md) |
 | [IssuanceManagerWithMigration](../src/IssuanceManagerWithMigration.sol) | 0 | 0 | 0 | 0 | Commented out |
-| [LedgerEntryToken](../src/LedgerEntryToken.sol) | 44 | 41 | 1 | 5 | [authority](catalog/authority.md), [certificates](catalog/certificates.md), [periphery](catalog/periphery.md) |
+| [LedgerEntryToken](../src/LedgerEntryToken.sol) | 44 | 41 | 1 | 5 | [authority](catalog/authority.md), [certificates](catalog/certificates.md), [holders](catalog/holders.md), [periphery](catalog/periphery.md) |
 | [MetaDAOFactory](../src/MetaDAOFactory.sol) | 19 | 1 | 15 | 1 | [authority](catalog/authority.md) |
 | [ParentCoFactory](../src/ParentCoFactory.sol) | 15 | 2 | 17 | 2 | [authority](catalog/authority.md) |
 | [PaymentAgreementFinalizer](../src/PaymentAgreementFinalizer.sol) | 18 | 10 | 12 | 16 | [agreements](catalog/agreements.md) |
@@ -40,7 +40,7 @@ These are navigation checks. Neither a reference nor an entry in a chapter prove
 | [SafeCertificateConverter](../src/converters/SafeCertificateConverter.sol) | 0 | 1 | 0 | 0 | [periphery](catalog/periphery.md) |
 | [LeXcheXBadgeRender](../src/creds/LeXcheXBadgeRender.sol) | 0 | 1 | 0 | 10 | [periphery](catalog/periphery.md) |
 | [lexchex](../src/creds/lexchex.sol) | 6 | 8 | 0 | 10 | [authority](catalog/authority.md), [credentials](catalog/credentials.md) |
-| [lexchexBadge](../src/creds/lexchexBadge.sol) | 9 | 28 | 1 | 8 | [authority](catalog/authority.md), [credentials](catalog/credentials.md), [periphery](catalog/periphery.md) |
+| [lexchexBadge](../src/creds/lexchexBadge.sol) | 9 | 28 | 1 | 8 | [authority](catalog/authority.md), [certificates](catalog/certificates.md), [credentials](catalog/credentials.md), [periphery](catalog/periphery.md) |
 | [lexchexMinter](../src/creds/lexchexMinter.sol) | 10 | 0 | 10 | 5 | [authority](catalog/authority.md), [credentials](catalog/credentials.md) |
 | [lexchexBadgeStorage](../src/creds/storage/lexchexBadgeStorage.sol) | 0 | 0 | 0 | 9 | [credentials](catalog/credentials.md) |
 | [lexchexStorage](../src/creds/storage/lexchexStorage.sol) | 0 | 0 | 0 | 8 | [credentials](catalog/credentials.md) |
@@ -113,7 +113,7 @@ These are navigation checks. Neither a reference nor an entry in a chapter prove
 | [Section4a7DisclosureCondition](../src/libs/conditions/secondary/Section4a7DisclosureCondition.sol) | 5 | 5 | 0 | 2 | [authority](catalog/authority.md), [conditions](catalog/conditions.md) |
 | [TimeSettlementPeriodCondition](../src/libs/conditions/secondary/TimeSettlementPeriodCondition.sol) | 1 | 3 | 2 | 0 | [conditions](catalog/conditions.md) |
 | [USStateOfResidenceCondition](../src/libs/conditions/secondary/USStateOfResidenceCondition.sol) | 4 | 4 | 1 | 2 | [authority](catalog/authority.md), [conditions](catalog/conditions.md) |
-| [LookThroughPolicy](../src/libs/policies/LookThroughPolicy.sol) | 0 | 0 | 0 | 2 | [holders](catalog/holders.md) |
+| [LookThroughPolicy](../src/libs/policies/LookThroughPolicy.sol) | 0 | 0 | 0 | 2 | [certificates](catalog/certificates.md), [holders](catalog/holders.md) |
 | [USJurisdictionPolicy](../src/libs/policies/USJurisdictionPolicy.sol) | 0 | 0 | 0 | 1 | [holders](catalog/holders.md) |
 | [BorgAuthStorage](../src/storage/BorgAuthStorage.sol) | 0 | 0 | 0 | 3 | [authority](catalog/authority.md) |
 | [CyberCorpSingleFactoryStorage](../src/storage/CyberCorpSingleFactoryStorage.sol) | 0 | 0 | 0 | 1 | [authority](catalog/authority.md) |
@@ -123,7 +123,7 @@ These are navigation checks. Neither a reference nor an entry in a chapter prove
 | [DealManagerStorage](../src/storage/DealManagerStorage.sol) | 9 | 0 | 0 | 8 | [deals](catalog/deals.md) |
 | [IssuanceManagerFactoryStorage](../src/storage/IssuanceManagerFactoryStorage.sol) | 0 | 0 | 0 | 1 | [authority](catalog/authority.md) |
 | [IssuanceManagerStorage](../src/storage/IssuanceManagerStorage.sol) | 21 | 0 | 0 | 64 | [issuance](catalog/issuance.md) |
-| [LedgerEntryTokenStorage](../src/storage/LedgerEntryTokenStorage.sol) | 29 | 2 | 0 | 53 | [certificates](catalog/certificates.md), [periphery](catalog/periphery.md) |
+| [LedgerEntryTokenStorage](../src/storage/LedgerEntryTokenStorage.sol) | 29 | 2 | 0 | 53 | [certificates](catalog/certificates.md), [holders](catalog/holders.md), [periphery](catalog/periphery.md) |
 | [LexScrowStorage](../src/storage/LexScrowStorage.sol) | 6 | 2 | 0 | 12 | [deals](catalog/deals.md), [rounds](catalog/rounds.md) |
 | [RoundManagerFactoryStorage](../src/storage/RoundManagerFactoryStorage.sol) | 0 | 0 | 1 | 9 | [authority](catalog/authority.md) |
 | [RoundManagerStorage](../src/storage/RoundManagerStorage.sol) | 12 | 1 | 0 | 33 | [rounds](catalog/rounds.md) |

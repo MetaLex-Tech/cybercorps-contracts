@@ -5,6 +5,7 @@ import {CyberScrip} from "../src/CyberScrip.sol";
 import {IHolderLimitTracker} from "../src/interfaces/IHolderLimitTracker.sol";
 import {ITransferRestrictionHook} from "../src/interfaces/ITransferRestrictionHook.sol";
 import {BorgAuth} from "../src/libs/auth.sol";
+import {MockLookThroughBadge} from "../test/CyberCertPrinterTest.t.sol";
 import {HolderLimitTrackerTest} from "../test/HolderLimitTracker.t.sol";
 import {MockTransferHook} from "../test/mock/MockTransferHook.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
@@ -128,6 +129,54 @@ contract CompareScrip is Test {
             for (uint256 j; j < 3; ++j) {
                 assertEq(token.balanceOf(who(j + 1)), r[13 + j]);
             }
+        }
+    }
+}
+
+contract CompareTally is HolderLimitTrackerTest {
+    function ownerAt(uint256 n) private pure returns (address) {
+        return address(uint160(0x1000 + n));
+    }
+
+    function testLeanTally() public {
+        vm.warp(100);
+        MockLookThroughBadge facts = new MockLookThroughBadge();
+        vm.prank(address(issuanceManager));
+        printer.setLookThroughBadge(address(facts));
+        uint256[9][] memory rows = abi.decode(vm.readFileBinary("test/res/tally.bin"), (uint256[9][]));
+        for (uint256 i; i < rows.length; ++i) {
+            uint256[9] memory r = rows[i];
+            address who = ownerAt(r[1]);
+            if (r[0] == 0) {
+                _mint(r[1], who);
+            } else if (r[0] == 1) {
+                printer.resyncHolder(who);
+            } else if (r[0] == 2) {
+                _void(r[1]);
+            } else if (r[0] == 3) {
+                _unvoid(r[1]);
+            } else if (r[0] == 4) {
+                facts.setBo(who, uint32(r[2]));
+                facts.setUs(who, r[3] != 0);
+                facts.setExpiry(who, uint64(r[4]));
+            } else if (r[0] == 5) {
+                uint256 size;
+                for (uint256 j = r[1]; j > 0; j /= 10) {
+                    ++size;
+                }
+                address[] memory batch = new address[](size);
+                for (uint256 j; j < size; ++j) {
+                    batch[j] = ownerAt((r[1] / (10 ** j)) % 10);
+                }
+                printer.resyncHolders(batch);
+            } else {
+                assertEq(r[0], 6);
+                vm.warp(r[4]);
+            }
+            assertEq(vm.getBlockTimestamp(), r[5]);
+            assertEq(printer.lookThroughHolderCount(), r[6], vm.toString(i));
+            assertEq(printer.usLookThroughHolderCount(), r[7], vm.toString(i));
+            assertEq(printer.usTallyExpiry(), r[8], vm.toString(i));
         }
     }
 }

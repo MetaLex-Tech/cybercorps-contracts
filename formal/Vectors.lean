@@ -316,6 +316,64 @@ def trace : IO Unit := do
 
 end Fungible
 
+namespace Weighted
+open Tally
+
+inductive Act where
+  | mint (id : Nat)
+  | sync (id : Nat)
+  | void (id : Nat)
+  | restore (id : Nat)
+  | set (id owners : Nat) (us : Bool) (expiry : Nat)
+  | batch (ids : List Nat)
+  | warp (time : Nat)
+
+def trace : IO Unit := do
+  let mut now := 100
+  let mut d := 0
+  let mut totals : Totals := {}
+  let mut rows : Array Row := Array.replicate 5 {}
+  let mut facts := Array.replicate 5 (0, false, 0)
+  let steps : List Act :=
+    [.set 1 9 false 110, .set 2 5 false 120, .set 3 4 true 170, .set 4 0 false 140,
+     .sync 1, .mint 1, .mint 2, .mint 3, .mint 4, .warp 109, .warp 110, .warp 111,
+     .set 1 0 false 130, .sync 1, .batch [], .batch [1,2], .batch [1,1,4],
+     .batch [4,2,1], .batch [1,2,4], .set 2 0 true 160, .sync 2, .warp 120,
+     .batch [1,4], .void 1, .sync 1, .batch [4], .void 4, .restore 1, .restore 4,
+     .set 1 1 true 150, .set 4 3 true 160, .batch [1,2,3,4]] ++
+    (List.range 12).flatMap (fun i =>
+      let id := i%4+1
+      [.set id (i%5) (i%3==0) (160+i), .sync id, .void id, .restore id,
+       .batch [2,1], .batch [1,2,3,4], .warp (160+i)])
+  for act in steps do
+    let (op, j, n, isUS, e, ids) := match act with
+      | .mint i => (0, i, 0, false, 0, [i])
+      | .sync i => (1, i, 0, false, 0, [i])
+      | .void i => (2, i, 0, false, 0, [i])
+      | .restore i => (3, i, 0, false, 0, [i])
+      | .set i v dom t => (4, i, v, dom, t, [])
+      | .batch xs => (5, xs.foldr (fun x acc => x + 10 * acc) 0, 0, false, 0, xs)
+      | .warp t => (6, 0, 0, false, t, [])
+    if op == 4 then facts := facts.set! j (n, isUS, e)
+    if op == 6 then now := e
+    let mut scanned : List Row := []
+    for id in ids do
+      let (owners, domestic, expiry) := facts[id]!
+      let old := rows[id]!
+      let seed := if op == 0 || op == 3 then {weight := 1 : Row} else old
+      let new := if op == 2 then ({} : Row) else sample seed owners domestic expiry
+      rows := rows.set! id new
+      totals := delta totals old new
+      d := deadline d totals new
+      scanned := scanned ++ [new]
+    if op == 5 && decide (ids.Pairwise (· < ·)) &&
+        (sum scanned).foreign == totals.foreign && totals.foreign > 0 then
+      d := minimum scanned
+    unless sum rows.toList == totals do throw (IO.userError "inconsistent tally")
+    emitRow "tally" [op, j, n, isUS.toNat, e, now, totals.weight, read totals d now, d]
+
+end Weighted
+
 def main : IO Unit := do
   payments
   indices
@@ -327,3 +385,4 @@ def main : IO Unit := do
   Paid.cases
   Tracker.trace
   Fungible.trace
+  Weighted.trace
