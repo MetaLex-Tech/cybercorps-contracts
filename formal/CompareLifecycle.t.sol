@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: UNLICENSED
+pragma solidity 0.8.28;
+
+// Only the testLean methods run. Reuse the repository fixtures, test keys and
+// mock tokens. The registry, managers, storage libraries and printers are real.
+import {CyberAgreementRegistry} from "../src/CyberAgreementRegistry.sol";
+import {CyberCorpFactory} from "../src/CyberCorpFactory.sol";
+import {RoundManager, RoundManagerFactory} from "../src/RoundManagerFactory.sol";
+import {ILedgerEntryToken} from "../src/interfaces/ILedgerEntryToken.sol";
+import {Round, RoundType} from "../src/libs/RoundLib.sol";
+import {Token} from "../src/storage/LexScrowStorage.sol";
+import {Offer, OfferStatus, PostOfferParams, SecondaryEscrowStatus} from "../src/storage/SecondaryTradeStorage.sol";
+import {DealManagerSecondaryTradeTest} from "../test/DealManagerSecondaryTradeTest.t.sol";
+import {CyberCorpHelper, MockPaymentToken} from "../test/RoundManagerTest.t.sol";
+import {Test} from "forge-std/Test.sol";
+
+contract CompareTrade is DealManagerSecondaryTradeTest {
+    function testLeanTrade() public {
+        uint256[11][] memory rows = abi.decode(vm.readFileBinary("test/res/trade.bin"), (uint256[11][]));
+        uint256 initial = vm.snapshotState();
+        uint256 beforeSeller = paymentToken.balanceOf(seller);
+        uint256 beforeBuyer = paymentToken.balanceOf(buyer);
+        bytes32 id;
+        for (uint256 i; i < rows.length; ++i) {
+            uint256[11] memory r = rows[i];
+            bool sell = r[0] == 1;
+            if (r[1] == 0) {
+                assertTrue(vm.revertToState(initial));
+                PostOfferParams memory p = sell ? _defaultSellOfferParams() : _defaultBuyOfferParams();
+                p.units = 3;
+                p.consideration = 5;
+                vm.prank(sell ? seller : buyer);
+                id = dm.postOffer(_signedOffer(p));
+            } else if (r[1] == 1) {
+                if (sell) _acceptSellOfferPartial(id, r[2]);
+                else _acceptBuyOfferPartial(id, r[2]);
+            } else if (r[1] == 2) {
+                _voidSettlementBothParties(dm.getOffer(id).settlementAgreementIds[r[2]]);
+            } else if (r[1] == 3) {
+                dm.finalizeSecondaryTradeAgreement(dm.getOffer(id).settlementAgreementIds[r[2]]);
+            } else {
+                assertEq(r[1], 4);
+                vm.prank(sell ? seller : buyer);
+                dm.cancelOffer(id);
+            }
+            Offer memory o = dm.getOffer(id);
+            assertEq(o.unitsAccepted, r[3]);
+            assertEq(o.paymentAccepted, r[4]);
+            assertEq(o.unitsFinalized, r[5]);
+            assertEq(_consumed(sellerTokenId), r[5]);
+            assertEq(paymentToken.balanceOf(seller) - beforeSeller, r[6]);
+            assertEq(certPrinter.unitsReserved(sellerTokenId), r[7]);
+            assertEq(paymentToken.balanceOf(address(dm)), r[8]);
+            assertEq(beforeBuyer - paymentToken.balanceOf(buyer), r[6] + r[8]);
+            assertEq(o.status == OfferStatus.CANCELLED, r[9] == 1);
+            uint256 pending;
+            for (uint256 j; j < o.settlementAgreementIds.length; ++j) {
+                if (dm.getSecondaryEscrow(o.settlementAgreementIds[j]).status == SecondaryEscrowStatus.ACCEPTED) {
+                    ++pending;
+                }
+            }
+            assertEq(pending, r[10]);
+        }
+    }
+}
+
+contract CompareRound is Test {
+    uint256 private constant OFFICER = 0xCAD;
+    uint256 private constant INVESTOR = 0xA11CE;
+    CyberAgreementRegistry private registry;
+    RoundManager private rm;
+    MockPaymentToken private payment;
+    address private corp;
+
+    function setUp() public {
+        payment = new MockPaymentToken();
+        CyberCorpFactory factory;
+        address rmFactory;
+        (registry, factory,,,, rmFactory,,) = CyberCorpHelper.deployRegistryAndFactories(address(this));
+        CyberCorpHelper.createTemplate(registry);
+        RoundManagerFactory(rmFactory).setPlatformPayable(address(this));
+        RoundManagerFactory(rmFactory).setDefaultFeeRatio(25);
+        address manager;
+        (corp,,,, manager) = CyberCorpHelper.deployCorp(factory, "Test Corp", vm.addr(OFFICER), vm.addr(OFFICER));
+        rm = RoundManager(manager);
+        address investor = vm.addr(INVESTOR);
+        payment.transfer(investor, 100_000e6);
+        vm.prank(investor);
+        payment.approve(manager, type(uint256).max);
+    }
+
+    function testLeanRound() public {
+        uint256[6][] memory rows = abi.decode(vm.readFileBinary("test/res/round.bin"), (uint256[6][]));
+        uint256 initial = vm.snapshotState();
+        address officer = vm.addr(OFFICER);
+        address investor = vm.addr(INVESTOR);
+        for (uint256 i; i < rows.length; ++i) {
+            assertTrue(vm.revertToState(initial));
+            uint256[6] memory r = rows[i];
+            vm.startPrank(officer);
+            bytes32 id = CyberCorpHelper.createRound(
+                rm,
+                address(payment),
+                CyberCorpHelper.TEMPLATE_ID,
+                1_000_000e6,
+                r[1],
+                100_000e6,
+                r[0],
+                10_000_000e18,
+                RoundType.FounderApproved,
+                OFFICER,
+                corp,
+                false
+            );
+            vm.stopPrank();
+            uint256 beforePayment = payment.balanceOf(investor);
+            vm.startPrank(investor);
+            (bytes32 agreement,) = CyberCorpHelper.submitEOI(rm, registry, id, 1, r[1], r[2], officer, INVESTOR);
+            vm.stopPrank();
+            uint256 afterPayment = payment.balanceOf(investor);
+            assertEq(beforePayment - afterPayment, r[2]);
+            vm.prank(officer);
+            rm.allocate(agreement, r[1]);
+            assertEq(rm.getRound(id).raised, r[3]);
+            assertEq(beforePayment - payment.balanceOf(investor), r[3]);
+            assertEq(payment.balanceOf(investor) - afterPayment, r[4]);
+            assertEq(payment.balanceOf(address(rm)), 0);
+            Token memory cert = rm.getEscrowDetails(agreement).corpAssets[0];
+            assertEq(ILedgerEntryToken(cert.tokenAddress).getCertificateDetails(cert.tokenId).unitsRepresented, r[5]);
+        }
+    }
+}

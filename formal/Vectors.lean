@@ -1,0 +1,171 @@
+import Cyber
+
+/-! Deterministic, unsigned decimal words for the isolated Foundry comparison.
+    The first word of each line selects a test. Inputs and expected outcomes
+    come from Lean. The bridge only packs words for abi.decode. -/
+open Cyber
+
+def emitRow (group : String) (xs : List Nat) : IO Unit :=
+  IO.println (group ++ " " ++ String.intercalate " " (xs.map toString))
+
+def payments : IO Unit := do
+  for rate in [0, 1, 50, 100, 333, 999, 1000, 10000, 10001, 65535] do
+    let edge := (Fees.limit - 1) / max 1 rate
+    let inputs := [0, 1, 9, 10, 99, 100, 101, 9999, 10000, 10001, 2^128-1, 2^128,
+      edge-1, edge, edge+1, Fees.limit-1]
+    for amount in inputs.eraseDups do
+      if amount < Fees.limit then
+        for platform in [0, 1, 2] do
+          let t : Fees.Terms := ⟨amount, rate, 1000, 1, platform⟩
+          let row := match Checked.run Checked.payment t with
+            | none => [0, 0, 0]
+            | some (net, fee) => [1, net, fee]
+          emitRow "fee" ([amount, rate, platform] ++ row)
+
+def indices : IO Unit := do
+  let top := Index.limit - 1
+  let one := Index.one
+  let norms := [one, one+1, one+one/2-1, top-1, top]
+  for amount in [0, 1, 2, 3, one-1, one, one+1, top-1, top] do
+    for current in norms do
+      for snap in norms do
+        for d in [0, 1, 2, 63, 127, 254, 255, 256, 257, top] do
+          let result := Index.balance amount current snap d
+          let fits := decide (result ≤ top)
+          emitRow "balance" [amount, current, snap, d, fits.toNat, if fits then result else 0]
+  for m in norms do
+    for p in [1, 2, 3, 11, 1000, 2^128, one+1, top] do
+      for r in [1, max 1 (p/3), max 1 (p/2), max 1 (p-1), p].eraseDups do
+        for scale in [0, 255, top-1, top] do
+          let (next, s) := Index.reduce m scale r p
+          let fits := decide (s ≤ top)
+          emitRow "reduce" [m, scale, r, p, fits.toNat, if fits then next else 0, if fits then s else 0]
+
+def roles : IO Unit := do
+  let levels := [0, 1, 97, 98, 99, 100, 200, 201, Index.limit-1]
+  for direct in levels do
+    for needed in levels do
+      for adapter in [Access.Adapter.absent, .failed] ++ levels.map Access.Adapter.returns do
+        let (mode, answer) := match adapter with
+          | .absent => (0,0)
+          | .failed => (1,0)
+          | .returns r => (2,r)
+        emitRow "role" [direct, needed, mode, answer, (Access.authorize direct needed adapter).toNat,
+          (Access.exactRole direct needed adapter).toNat]
+
+def switches : IO Unit := do
+  let mut admins : Switch.Admins := ⟨101,102⟩
+  let mut g := Switch.clear
+  let mut localGate := Switch.clear
+  -- Raise, propose, confirm (0..2 global and 3..5 local), rotate (6).
+  let steps : List (Nat × Nat × Nat) :=
+    [(0,103,0),(2,101,0),(0,101,0),(0,102,0),(2,102,0),(1,101,0),(2,101,0),
+     (3,102,0),(4,101,0),(5,101,0),(6,101,0),(6,101,102),(6,101,103),
+     (2,102,0),(5,103,0),(1,103,0),(2,102,0),(5,101,0),(4,102,0),(5,103,0),
+     (3,103,0),(4,103,0),(4,102,0),(5,103,0),(6,101,104),(6,103,101)]
+  for _ in [:4] do
+    for (op, who, replacement) in steps do
+      let mut ok := false
+      if op == 6 then
+        let result := Switch.rotate admins who replacement
+        ok := result.isSome
+        admins := result.getD admins
+      else
+        let action : Switch.Action := match op % 3 with
+          | 0 => .raise
+          | 1 => .propose
+          | _ => .confirm
+        let result := Switch.run admins (if op < 3 then g else localGate) who action
+        ok := result.isSome
+        if op < 3 then g := result.getD g else localGate := result.getD localGate
+      emitRow "switch" [op, who, replacement, ok.toNat, admins.left, admins.right, g.killed.toNat,
+        g.proposer, localGate.killed.toNat, localGate.proposer, (Switch.permits g localGate).toNat]
+
+namespace VaultTrace
+open Cyber.Vault
+
+-- Retain the slots of three certificate IDs. A reset removes all active
+-- snapshots, represented here by three zero-unit rows in the new epoch.
+def fresh : Pool := {empty with rows := List.replicate 3 ⟨0, Index.one, 0⟩}
+
+def applyStep (p : Pool) (op id n : Nat) : Option Pool := do
+  let e ← p.rows[id]?
+  let write := fun add take =>
+    checkpoint p (p.rows.take id) e (p.rows.drop (id+1)) add take
+  if op == 0 then
+    if n == 0 || p.assets + n ≥ Index.limit then none else some (write n 0)
+  else if p.assets == 0 || n > p.assets then none
+  else if n == p.assets then some fresh
+  else
+    let own := if op == 1 then min n (claim p.index p.scale e) else 0
+    let q := if own == 0 then p else write 0 own
+    if own == n then some q else some (loss q (p.assets - n))
+
+def vault : IO Unit := do
+  let mut p := fresh
+  let top := Index.limit - 1
+  -- Deposit, withdraw for one ID, or apply a shared withdrawal.
+  let steps : List (Nat × Nat × Nat) :=
+    [(0,0,1),(0,1,1),(2,0,1),(2,0,1),(2,0,0),(0,1,0),(0,0,top),(0,1,1),
+     (2,0,top-1),(0,1,top-1),(2,0,top),(0,0,1000),(0,1,100),(1,1,750),
+     (0,2,750),(1,0,1),(1,0,2000),(1,0,1099),(0,2,100)] ++
+     (List.replicate 90 [(0,1,900),(2,0,900)]).flatten ++
+     [(0,0,900),(1,0,900),(1,1,50),(2,0,51),(2,0,50),(0,1,15),(0,2,10),(1,2,3)]
+  for (op,id,n) in steps do
+    let result := applyStep p op id n
+    p := result.getD p
+    let claims := p.rows.map (claim p.index p.scale)
+    emitRow "vault" ([op, id, n, result.isSome.toNat, p.assets, p.nominal, p.index, p.scale] ++ claims)
+
+end VaultTrace
+
+namespace Trades
+open Cyber.Trade
+
+-- 0 post, 1 fill N units, 2 void lot N, 3 settle lot N, 4 cancel.
+-- Independent traces on both sides. A void can undo the first or last lot.
+def replay : IO Unit := do
+  let cases : List (List (Nat × Nat)) := [
+    [(1,1),(1,1),(2,0),(1,2),(3,2),(3,1)],
+    [(1,1),(1,1),(4,0),(2,1),(3,0)],
+    [(1,1),(1,2),(4,0),(3,1),(2,0)],
+    [(1,2),(2,0),(1,1),(1,1),(3,1),(2,2),(4,0)],
+    [(1,3),(2,0),(4,0)]]
+  for sell in [true,false] do
+    let t : Terms := ⟨3, 5, sell⟩
+    for steps in cases do
+      let mut b := post t
+      let mut lots : Array Fill := #[]
+      for (op, n) in (0,0) :: steps do
+        if op == 1 then
+          b := accept t b n
+          let some f := b.pending.head? | throw (IO.userError "no fill")
+          lots := lots.push f
+        else if op == 2 || op == 3 then
+          let some f := lots[n]? | throw (IO.userError "invalid lot")
+          unless b.pending.contains f do throw (IO.userError "concluded lot")
+          let rest := b.pending.erase f
+          b := if op == 2 then voidFill t b f rest else settle b f rest
+        else if op == 4 then
+          b := cancel t b
+        emitRow "trade" [sell.toNat, op, n, b.accepted, b.paid, b.closed, b.distributed,
+          b.reserved, b.cash, b.cancelled.toNat, b.pending.length]
+
+end Trades
+
+def allocations : IO Unit := do
+  for price in [1, 3, 7, 10, 33, 1001] do
+    for candidate in [100, 1000 * 10^6, 1001 * 10^6 + 1] do
+      for escrow in [candidate, candidate + 1234] do
+        let charged := Round.used candidate 6 (price * Round.wad)
+        emitRow "round" [price * Round.wad, candidate, escrow, charged, escrow - charged,
+          Round.units candidate 6 (price * Round.wad)]
+
+def main : IO Unit := do
+  payments
+  indices
+  roles
+  switches
+  VaultTrace.vault
+  Trades.replay
+  allocations
