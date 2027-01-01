@@ -163,6 +163,73 @@ theorem fullAndPositive {t b} (r : Reach t b) (h : 0 < t.units) :
       simp only [atFill, List.mem_append, List.mem_cons]
       exact hx.imp_right Or.inr
 
+-- The zero-cost fill guard matters. It restores the exact cumulative
+-- price even when a previous void left a non-proportional subtotal.
+theorem afterAcceptance {t b} (prev : Reach t b) (k : Nat)
+    (priced : 0 < t.price → 0 < charge t b.accepted b.paid k) :
+    (accept t b k).paid = target t (accept t b k).accepted := by
+  have bound := (conservation prev).2.1
+  by_cases pos : 0 < t.price
+  · have lt := priced pos
+    simp only [accept, charge] at *
+    omega
+  have zero : t.price = 0 := by omega
+  simp [accept, charge, target, zero, show b.paid = 0 by omega]
+
+-- For positive prices and sizes, every live pending fill carries a
+-- positive payment. Removing even one such fill from a fully taken offer
+-- leaves a strictly positive amount still to pay.
+private theorem paymentGap {t b} (r : Reach t b) (price : 0 < t.price) :
+    (b.accepted < t.units → b.paid < t.price) ∧ (∀ f ∈ b.pending, 0 < f.amount) := by
+  induction r with
+  | init => simp [post,price]
+  | @take b prev k _ _ _ priced ih =>
+    constructor
+    · intro partialFill
+      rw [afterAcceptance prev k priced]
+      apply (Nat.div_lt_iff_lt_mul (Nat.zero_lt_of_lt partialFill)).mpr
+      exact Nat.mul_lt_mul_of_pos_left partialFill price
+    · intro f hf
+      rcases List.mem_cons.mp hf with rfl | old
+      · exact priced price
+      · exact ih.2 f old
+  | stop _ _ ih => exact ih
+  | close _ left right f atFill ih =>
+    refine ⟨ih.1, ?_⟩
+    intro x hx
+    apply ih.2
+    simp only [settle, List.mem_append] at hx
+    simp only [atFill, List.mem_append, List.mem_cons]
+    exact hx.imp_right Or.inr
+  | @undo b prev left right f atFill ih =>
+    constructor
+    · intro _
+      have pos := ih.2 f (by simp [atFill])
+      have bound := (conservation prev).2.1
+      simp only [voidFill]
+      omega
+    · intro x hx
+      apply ih.2
+      simp only [voidFill, List.mem_append] at hx
+      simp only [atFill, List.mem_append, List.mem_cons]
+      exact hx.imp_right Or.inr
+
+theorem priceIffFull {t b} (r : Reach t b) (units : 0 < t.units) (price : 0 < t.price) :
+    b.paid = t.price ↔ b.accepted = t.units := by
+  refine ⟨?_, (fullAndPositive r units).1⟩
+  intro paid
+  have := (paymentGap r price).1
+  have := (conservation r).1
+  omega
+
+theorem remainingPrice {t b} (r : Reach t b) (price : 0 < t.price) (gap : b.accepted < t.units) :
+    charge t b.accepted b.paid (t.units - b.accepted) = t.price - b.paid ∧
+    0 < t.price - b.paid := by
+  have := (paymentGap r price).1 gap
+  unfold charge target
+  rw [Nat.add_sub_of_le (Nat.le_of_lt gap), Nat.mul_div_cancel _ (Nat.zero_lt_of_lt gap)]
+  omega
+
 -- A void can leave the surviving lot one unit above its standalone floor.
 -- Three units cost five. The first two unit fills cost one and two.
 theorem roundingAfterVoid :
