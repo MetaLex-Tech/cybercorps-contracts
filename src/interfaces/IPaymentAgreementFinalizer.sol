@@ -143,6 +143,8 @@ interface IPaymentAgreementFinalizer {
         uint256 refundAmount
     );
 
+    event AuthNonceInvalidated(bytes32 indexed agreementId, address indexed signer, uint256 newNonce);
+
     error ZeroAddress();
     error InvalidPlatformPayable();
     error FeeBpsTooHigh(uint16 feeBps, uint16 maxFeeBps);
@@ -185,6 +187,7 @@ interface IPaymentAgreementFinalizer {
     error UnauthorizedCaller();
     error AuthorizationExpired();
     error InvalidPayerAuthorization();
+    error InvalidRevokeAuthorization();
     error InvalidVoidAuthorization();
     error NoEligibleVoidParty();
     error TokenTransferMismatch(address token, uint256 expected, uint256 received);
@@ -264,13 +267,17 @@ interface IPaymentAgreementFinalizer {
 
     function revoke(bytes32 agreementId, address signer) external;
 
-    function revokeWithAuth(bytes32 agreementId, address signer, uint256 authDeadline, bytes calldata voidAuthSig)
+    function revokeWithAuth(bytes32 agreementId, address signer, uint256 authDeadline, bytes calldata revokeAuthSig)
         external;
 
     function signToVoid(bytes32 agreementId, address signer) external;
 
     function signToVoidWithAuth(bytes32 agreementId, address signer, uint256 authDeadline, bytes calldata voidAuthSig)
         external;
+
+    function invalidateAuthNonce(bytes32 agreementId) external returns (uint256 newNonce);
+
+    function authNonces(bytes32 agreementId, address signer) external view returns (uint256);
 
     function voidExpired(bytes32 agreementId) external;
 

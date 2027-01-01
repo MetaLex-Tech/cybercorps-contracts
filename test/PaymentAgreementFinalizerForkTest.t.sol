@@ -252,7 +252,9 @@ contract PaymentAgreementFinalizerForkTest is Test {
                 finalizer.proposeAndSignPaidAgreement(p, pv[0], _sign(registry, expectedId, alice, pv[0], aliceKey));
 
             uint256 deadline = block.timestamp + 1 hours;
-            bytes32 structHash = keccak256(abi.encode(finalizer.PAYER_AUTH_TYPEHASH(), id, address(safe), deadline));
+            uint256 nonce = finalizer.authNonces(id, address(safe));
+            bytes32 structHash =
+                keccak256(abi.encode(finalizer.PAYER_AUTH_TYPEHASH(), id, address(safe), nonce, deadline));
             bytes32 digest = keccak256(abi.encodePacked("\x19\x01", finalizer.domainSeparator(), structHash));
             (uint8 v, bytes32 r, bytes32 s) = vm.sign(safeOwnerKey, digest);
             bytes memory safe1271Sig = abi.encodePacked(r, s, v);
