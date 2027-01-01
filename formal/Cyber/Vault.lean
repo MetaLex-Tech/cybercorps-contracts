@@ -175,6 +175,60 @@ theorem sound {p} (reach : Reach p) : Sound p := by
         (Nat.le_trans (reducedSum k p.index p.scale r p.assets p.rows ih.2.1)
           (ih.2.2 (k*r))) (Nat.lt_of_lt_of_le positive within)
 
+-- A loss can only decrease an untouched position's claim. We compare
+-- rational indices before flooring so that an old zero cannot become one.
+theorem afterLoss {p} (reach : Reach p) (r : Nat) (positive : 0 < r) (within : r ≤ p.assets)
+    (e : Position) (mem : e ∈ p.rows) :
+    claim (loss p r).index (loss p r).scale e ≤ claim p.index p.scale e := by
+  have valid := (sound reach).2.1 e mem
+  have next := sound (Reach.share reach r positive within)
+  rw [represented e _ _ next.1 (next.2.1 e mem), represented e _ _ (sound reach).1 valid]
+  let a := 1 * e.units * 2 ^ e.scale
+  let b := (loss p r).index
+  let s := (loss p r).scale
+  have pos := Nat.lt_of_lt_of_le positive within
+  have hs := Nat.lt_of_lt_of_le (by decide : 0 < one) valid.2.1.1
+  have change : b * p.assets * 2 ^ p.scale ≤ p.index * p.assets * 2 ^ s :=
+    Nat.le_trans (conservative p.index p.scale r p.assets)
+      (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ within))
+  let q := a * b / (e.snapshot * 2 ^ s)
+  apply (Nat.le_div_iff_mul_le (Nat.mul_pos hs (Nat.pow_pos (by decide : 0 < 2)))).mpr
+  apply Nat.le_of_mul_le_mul_right _ (Nat.mul_pos pos (Nat.pow_pos (n := s) (by decide : 0 < 2)))
+  calc
+    _ = q * (e.snapshot * 2 ^ s) * (p.assets * 2 ^ p.scale) := by
+      change q * (e.snapshot * 2 ^ p.scale) * (p.assets * 2 ^ s) = _
+      ac_rfl
+    _ ≤ a * b * (p.assets * 2 ^ p.scale) := Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _)
+    _ = a * (b * p.assets * 2 ^ p.scale) := by ac_rfl
+    _ ≤ a * (p.index * p.assets * 2 ^ s) := Nat.mul_le_mul_left _ change
+    _ = _ := by unfold a; ac_rfl
+
+private theorem checkpointExact {n m s} (fit : n < limit) (hm : Normal m) :
+    claim m s ⟨n, m, s⟩ = n := by
+  rw [represented ⟨n,m,s⟩ m s hm ⟨fit, hm, Nat.le_refl _⟩, scaledCurrent _ _ _ _ hm, Nat.one_mul]
+
+-- The zero-shift mulDiv branch can overflow on arbitrary normalized
+-- arguments. At a reachable snapshot the result always fits a uint256.
+theorem claimFits {p} (reach : Reach p) :
+    ∀ e ∈ p.rows, claim p.index p.scale e ≤ e.units ∧ e.units < limit := by
+  induction reach with
+  | start | reset => simp [empty]
+  | @fresh p prev n fit ih =>
+    intro e mem
+    rcases List.mem_cons.mp mem with rfl | old
+    · exact ⟨Nat.le_of_eq (checkpointExact fit (sound prev).1), fit⟩
+    · exact ih _ old
+  | @write p prev l e u atRow add take _ fit ih =>
+    intro x mem
+    simp only [checkpoint, List.mem_append, List.mem_cons] at mem
+    rcases mem with h | rfl | h
+    · exact ih _ (by simp [atRow, h])
+    · exact ⟨Nat.le_of_eq (checkpointExact fit (sound prev).1), fit⟩
+    · exact ih _ (by simp [atRow, h])
+  | share prev r positive within ih =>
+    intro e mem
+    exact ⟨Nat.le_trans (afterLoss prev r positive within e mem) (ih _ mem).1, (ih _ mem).2⟩
+
 -- The stored, individually rounded claims need not exhaust the assets.
 theorem backing {p} (reach : Reach p) :
     (p.rows.map (claim p.index p.scale)).sum ≤ p.assets := by

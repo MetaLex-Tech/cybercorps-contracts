@@ -18,3 +18,4 @@ import Cyber.PoolFee
 import Cyber.Enumeration
 import Cyber.Primary
 import Cyber.Once
+import Cyber.FeeProof
