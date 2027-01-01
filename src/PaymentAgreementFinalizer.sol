@@ -72,9 +72,11 @@ contract PaymentAgreementFinalizer is Ownable2Step, ReentrancyGuard, EIP712, IPa
 
     bytes32 public constant AGREEMENT_SALT_DOMAIN = keccak256("MetaLeX.PaymentAgreementFinalizer.Salt.v1");
     bytes32 public constant PAYER_AUTH_TYPEHASH =
-        keccak256("PayerAuthorization(bytes32 agreementId,address payer,uint256 deadline)");
+        keccak256("PayerAuthorization(bytes32 agreementId,address payer,uint256 nonce,uint256 deadline)");
+    bytes32 public constant REVOKE_AUTH_TYPEHASH =
+        keccak256("RevokeAuthorization(bytes32 agreementId,address signer,uint256 nonce,uint256 deadline)");
     bytes32 public constant VOID_AUTH_TYPEHASH =
-        keccak256("VoidAuthorization(bytes32 agreementId,address signer,uint256 deadline)");
+        keccak256("VoidAuthorization(bytes32 agreementId,address signer,uint256 nonce,uint256 deadline)");
 
     ICyberAgreementRegistryExtended public immutable REGISTRY;
 
@@ -85,6 +87,8 @@ contract PaymentAgreementFinalizer is Ownable2Step, ReentrancyGuard, EIP712, IPa
 
     /// @notice Total active `PAID` escrow principal currently held in custody per ERC-20 token.
     mapping(address => uint256) public totalEscrowed;
+    /// @notice Per-`(agreementId, signer)` sequential nonce bound into relayed `*WithAuth` signatures.
+    mapping(bytes32 => mapping(address => uint256)) public authNonces;
 
     mapping(bytes32 => PaymentEscrow) private _escrows;
     mapping(bytes32 => address[]) private _conditions;
@@ -301,11 +305,11 @@ contract PaymentAgreementFinalizer is Ownable2Step, ReentrancyGuard, EIP712, IPa
     }
 
     /// @inheritdoc IPaymentAgreementFinalizer
-    function revokeWithAuth(bytes32 agreementId, address signer, uint256 authDeadline, bytes calldata voidAuthSig)
+    function revokeWithAuth(bytes32 agreementId, address signer, uint256 authDeadline, bytes calldata revokeAuthSig)
         external
         nonReentrant
     {
-        _verifyVoidAuth(agreementId, signer, authDeadline, voidAuthSig);
+        _consumeSignerAuth(agreementId, signer, authDeadline, revokeAuthSig, REVOKE_AUTH_TYPEHASH, false);
         _revoke(agreementId, signer);
     }
 
@@ -320,8 +324,14 @@ contract PaymentAgreementFinalizer is Ownable2Step, ReentrancyGuard, EIP712, IPa
         external
         nonReentrant
     {
-        _verifyVoidAuth(agreementId, signer, authDeadline, voidAuthSig);
+        _consumeSignerAuth(agreementId, signer, authDeadline, voidAuthSig, VOID_AUTH_TYPEHASH, true);
         _signToVoid(agreementId, signer);
+    }
+
+    /// @inheritdoc IPaymentAgreementFinalizer
+    function invalidateAuthNonce(bytes32 agreementId) external returns (uint256 newNonce) {
+        newNonce = ++authNonces[agreementId][msg.sender];
+        emit AuthNonceInvalidated(agreementId, msg.sender, newNonce);
     }
 
     /// @inheritdoc IPaymentAgreementFinalizer
@@ -754,26 +764,33 @@ contract PaymentAgreementFinalizer is Ownable2Step, ReentrancyGuard, EIP712, IPa
 
     /// @dev Relayed payer authorization strictly accepts EOA ECDSA or ERC-1271 from `payer` itself —
     ///      never a `CyberAgreementRegistry` signing delegate — so a signing-only delegate cannot
-    ///      pull funds from a Safe/principal's ERC-20 allowance.
-    function _verifyPayerAuth(bytes32 agreementId, address payer, uint256 deadline, bytes calldata signature)
-        internal
-        view
-    {
+    ///      pull funds from a Safe/principal's ERC-20 allowance. Consumes `authNonces[agreementId][payer]`.
+    function _verifyPayerAuth(bytes32 agreementId, address payer, uint256 deadline, bytes calldata signature) internal {
         if (deadline == 0 || block.timestamp > deadline) revert AuthorizationExpired();
-        bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(PAYER_AUTH_TYPEHASH, agreementId, payer, deadline)));
+        uint256 nonce = authNonces[agreementId][payer]++;
+        bytes32 digest =
+            _hashTypedDataV4(keccak256(abi.encode(PAYER_AUTH_TYPEHASH, agreementId, payer, nonce, deadline)));
         if (!SignatureChecker.isValidSignatureNow(payer, digest, signature)) {
             revert InvalidPayerAuthorization();
         }
     }
 
-    /// @dev Relayed void authorization accepts EOA ECDSA, ERC-1271 from `signer`, or a live
-    ///      `CyberAgreementRegistry` delegate for `signer`.
-    function _verifyVoidAuth(bytes32 agreementId, address signer, uint256 deadline, bytes calldata signature)
-        internal
-        view
-    {
+    /// @dev Relayed revoke/void authorization uses distinct EIP-712 typehashes (`REVOKE_AUTH_TYPEHASH`
+    ///      vs `VOID_AUTH_TYPEHASH`) so a signature intended only to cancel an unpaid `PENDING` deal
+    ///      cannot be replayed into `signToVoidWithAuth` after funding. Accepts EOA ECDSA, ERC-1271
+    ///      from `signer`, or a live `CyberAgreementRegistry` delegate for `signer`, and consumes
+    ///      `authNonces[agreementId][signer]`.
+    function _consumeSignerAuth(
+        bytes32 agreementId,
+        address signer,
+        uint256 deadline,
+        bytes calldata signature,
+        bytes32 typehash,
+        bool isVoid
+    ) internal {
         if (deadline == 0 || block.timestamp > deadline) revert AuthorizationExpired();
-        bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(VOID_AUTH_TYPEHASH, agreementId, signer, deadline)));
+        uint256 nonce = authNonces[agreementId][signer]++;
+        bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(typehash, agreementId, signer, nonce, deadline)));
         if (SignatureChecker.isValidSignatureNow(signer, digest, signature)) {
             return;
         }
@@ -781,7 +798,8 @@ contract PaymentAgreementFinalizer is Ownable2Step, ReentrancyGuard, EIP712, IPa
         if (err == ECDSA.RecoverError.NoError && REGISTRY.isValidDelegate(signer, recovered)) {
             return;
         }
-        revert InvalidVoidAuthorization();
+        if (isVoid) revert InvalidVoidAuthorization();
+        revert InvalidRevokeAuthorization();
     }
 
     function _isAllocatedParty(bytes32 agreementId, address candidate) internal view returns (bool) {

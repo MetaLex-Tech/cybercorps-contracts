@@ -263,7 +263,21 @@ contract PaymentAgreementFinalizerTest is Test {
         view
         returns (bytes memory)
     {
-        bytes32 structHash = keccak256(abi.encode(finalizer.PAYER_AUTH_TYPEHASH(), agreementId, payer, deadline));
+        uint256 nonce = finalizer.authNonces(agreementId, payer);
+        bytes32 structHash = keccak256(abi.encode(finalizer.PAYER_AUTH_TYPEHASH(), agreementId, payer, nonce, deadline));
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", finalizer.domainSeparator(), structHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, digest);
+        return abi.encodePacked(r, s, v);
+    }
+
+    function _signRevokeAuth(bytes32 agreementId, address signer, uint256 deadline, uint256 key)
+        internal
+        view
+        returns (bytes memory)
+    {
+        uint256 nonce = finalizer.authNonces(agreementId, signer);
+        bytes32 structHash =
+            keccak256(abi.encode(finalizer.REVOKE_AUTH_TYPEHASH(), agreementId, signer, nonce, deadline));
         bytes32 digest = keccak256(abi.encodePacked("\x19\x01", finalizer.domainSeparator(), structHash));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, digest);
         return abi.encodePacked(r, s, v);
@@ -274,7 +288,8 @@ contract PaymentAgreementFinalizerTest is Test {
         view
         returns (bytes memory)
     {
-        bytes32 structHash = keccak256(abi.encode(finalizer.VOID_AUTH_TYPEHASH(), agreementId, signer, deadline));
+        uint256 nonce = finalizer.authNonces(agreementId, signer);
+        bytes32 structHash = keccak256(abi.encode(finalizer.VOID_AUTH_TYPEHASH(), agreementId, signer, nonce, deadline));
         bytes32 digest = keccak256(abi.encodePacked("\x19\x01", finalizer.domainSeparator(), structHash));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, digest);
         return abi.encodePacked(r, s, v);
@@ -1519,5 +1534,155 @@ contract PaymentAgreementFinalizerTest is Test {
         assertEq(usdc.balanceOf(platformPayable) - treasuryBefore, expectedFee);
         assertEq(finalizer.totalEscrowed(address(usdc)), 0);
         assertEq(usdc.balanceOf(address(finalizer)), 0);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 10. Cross-function Auth Replay Prevention & Per-Agreement Nonces (S-1)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    function test_S1_RevokeAuthCannotReplayIntoSignToVoid_AndViceVersa() public {
+        bytes32 templateId = _createDefaultTemplate();
+        uint256 authDeadline = block.timestamp + 1 hours;
+
+        // Case 1: Alice signs RevokeAuthorization while PENDING; Bob funds before relayer submits.
+        IPaymentAgreementFinalizer.ProposeParams memory params =
+            _twoPartyParams(templateId, 901, alice, bob, block.timestamp + DEFAULT_EXPIRY_OFFSET);
+        bytes32 agreementId = finalizer.computeAgreementId(alice, params);
+        vm.prank(alice);
+        finalizer.proposeAndSignPaidAgreement(
+            params, params.partyValues[0], _signRegistry(agreementId, alice, params.partyValues[0], aliceKey)
+        );
+
+        bytes memory aliceRevokeAuth = _signRevokeAuth(agreementId, alice, authDeadline, aliceKey);
+
+        // Bob funds the escrow before relayer submits revokeWithAuth -> status moves PENDING -> PAID
+        vm.startPrank(bob);
+        usdc.approve(address(finalizer), AMOUNT);
+        finalizer.signAndPay(
+            bob,
+            agreementId,
+            params.partyValues[1],
+            _signRegistry(agreementId, bob, params.partyValues[1], bobKey),
+            false,
+            ""
+        );
+        vm.stopPrank();
+
+        // revokeWithAuth rejects PAID deals as intended
+        vm.prank(relayer);
+        vm.expectRevert(IPaymentAgreementFinalizer.EscrowNotPending.selector);
+        finalizer.revokeWithAuth(agreementId, alice, authDeadline, aliceRevokeAuth);
+
+        // Replaying the exact same RevokeAuthorization into signToVoidWithAuth MUST revert
+        vm.prank(relayer);
+        vm.expectRevert(IPaymentAgreementFinalizer.InvalidVoidAuthorization.selector);
+        finalizer.signToVoidWithAuth(agreementId, alice, authDeadline, aliceRevokeAuth);
+
+        // Deal remains PAID, Alice did not request void, and failed attempts did not consume nonce
+        assertEq(
+            uint256(finalizer.getEscrow(agreementId).status),
+            uint256(IPaymentAgreementFinalizer.PaymentEscrowStatus.PAID)
+        );
+        assertEq(registry.getVoidRequestedBy(agreementId).length, 0);
+        assertEq(finalizer.authNonces(agreementId, alice), 0);
+
+        // Case 2: VoidAuthorization cannot be replayed into revokeWithAuth on a PENDING deal
+        IPaymentAgreementFinalizer.ProposeParams memory pendingParams =
+            _twoPartyParams(templateId, 902, alice, bob, block.timestamp + DEFAULT_EXPIRY_OFFSET);
+        bytes32 pendingId = finalizer.computeAgreementId(alice, pendingParams);
+        vm.prank(alice);
+        finalizer.proposeAndSignPaidAgreement(
+            pendingParams,
+            pendingParams.partyValues[0],
+            _signRegistry(pendingId, alice, pendingParams.partyValues[0], aliceKey)
+        );
+
+        bytes memory aliceVoidAuth = _signVoidAuth(pendingId, alice, authDeadline, aliceKey);
+        vm.prank(relayer);
+        vm.expectRevert(IPaymentAgreementFinalizer.InvalidRevokeAuthorization.selector);
+        finalizer.revokeWithAuth(pendingId, alice, authDeadline, aliceVoidAuth);
+        assertEq(finalizer.authNonces(pendingId, alice), 0);
+
+        // Legitimate RevokeAuthorization succeeds on PENDING deal and consumes nonce 0 -> 1
+        bytes memory validRevokeAuth = _signRevokeAuth(pendingId, alice, authDeadline, aliceKey);
+        vm.prank(relayer);
+        finalizer.revokeWithAuth(pendingId, alice, authDeadline, validRevokeAuth);
+        assertEq(finalizer.authNonces(pendingId, alice), 1);
+        assertEq(registry.getVoidRequestedBy(pendingId).length, 1);
+
+        // Replaying the already-used RevokeAuthorization fails with InvalidRevokeAuthorization
+        vm.prank(relayer);
+        vm.expectRevert(IPaymentAgreementFinalizer.InvalidRevokeAuthorization.selector);
+        finalizer.revokeWithAuth(pendingId, alice, authDeadline, validRevokeAuth);
+    }
+
+    function test_S1_InvalidateAuthNonceCancelsPendingSignaturesPerAgreement() public {
+        bytes32 templateId = _createDefaultTemplate();
+        uint256 authDeadline = block.timestamp + 1 hours;
+
+        IPaymentAgreementFinalizer.ProposeParams memory paramsA =
+            _twoPartyParams(templateId, 903, alice, bob, block.timestamp + DEFAULT_EXPIRY_OFFSET);
+        bytes32 agreementA = finalizer.computeAgreementId(alice, paramsA);
+        vm.prank(alice);
+        finalizer.proposeAndSignPaidAgreement(
+            paramsA, paramsA.partyValues[0], _signRegistry(agreementA, alice, paramsA.partyValues[0], aliceKey)
+        );
+
+        IPaymentAgreementFinalizer.ProposeParams memory paramsB =
+            _twoPartyParams(templateId, 904, alice, bob, block.timestamp + DEFAULT_EXPIRY_OFFSET);
+        bytes32 agreementB = finalizer.computeAgreementId(alice, paramsB);
+        vm.prank(alice);
+        finalizer.proposeAndSignPaidAgreement(
+            paramsB, paramsB.partyValues[0], _signRegistry(agreementB, alice, paramsB.partyValues[0], aliceKey)
+        );
+
+        bytes memory aliceRevokeA = _signRevokeAuth(agreementA, alice, authDeadline, aliceKey);
+        bytes memory aliceRevokeB = _signRevokeAuth(agreementB, alice, authDeadline, aliceKey);
+        bytes memory bobPayAuthA = _signPayerAuth(agreementA, bob, authDeadline, bobKey);
+        bytes memory bobRegSigA = _signRegistry(agreementA, bob, paramsA.partyValues[1], bobKey);
+
+        // Alice invalidates her pending auth on agreementA only
+        vm.prank(alice);
+        vm.expectEmit(true, true, false, true);
+        emit IPaymentAgreementFinalizer.AuthNonceInvalidated(agreementA, alice, 1);
+        uint256 aliceNewNonce = finalizer.invalidateAuthNonce(agreementA);
+        assertEq(aliceNewNonce, 1);
+        assertEq(finalizer.authNonces(agreementA, alice), 1);
+        assertEq(finalizer.authNonces(agreementB, alice), 0);
+
+        // Stale nonce-0 RevokeAuthorization on agreementA reverts
+        vm.prank(relayer);
+        vm.expectRevert(IPaymentAgreementFinalizer.InvalidRevokeAuthorization.selector);
+        finalizer.revokeWithAuth(agreementA, alice, authDeadline, aliceRevokeA);
+
+        // Unrelated agreementB nonce-0 RevokeAuthorization still works
+        vm.prank(relayer);
+        finalizer.revokeWithAuth(agreementB, alice, authDeadline, aliceRevokeB);
+        assertEq(finalizer.authNonces(agreementB, alice), 1);
+
+        // Bob invalidates his pending PayerAuthorization on agreementA
+        vm.startPrank(bob);
+        usdc.approve(address(finalizer), AMOUNT);
+        uint256 bobNewNonce = finalizer.invalidateAuthNonce(agreementA);
+        vm.stopPrank();
+        assertEq(bobNewNonce, 1);
+
+        vm.prank(relayer);
+        vm.expectRevert(IPaymentAgreementFinalizer.InvalidPayerAuthorization.selector);
+        finalizer.signAndPayWithAuth(
+            bob, agreementA, paramsA.partyValues[1], bobRegSigA, false, "", authDeadline, bobPayAuthA
+        );
+
+        // Re-signing PayerAuthorization at nonce 1 succeeds and consumes nonce 1 -> 2
+        bytes memory freshBobPayAuthA = _signPayerAuth(agreementA, bob, authDeadline, bobKey);
+        vm.prank(relayer);
+        finalizer.signAndPayWithAuth(
+            bob, agreementA, paramsA.partyValues[1], bobRegSigA, false, "", authDeadline, freshBobPayAuthA
+        );
+        assertEq(finalizer.authNonces(agreementA, bob), 2);
+        assertEq(
+            uint256(finalizer.getEscrow(agreementA).status),
+            uint256(IPaymentAgreementFinalizer.PaymentEscrowStatus.PAID)
+        );
     }
 }
