@@ -20,6 +20,8 @@ have one. Do not assume another checkout's files are present here.
 
 ## Shared tasks
 
+- [Protocol invariants and Lean verification](tasks/protocol-invariants-lean.md) covers the source at `10db2c1`, with local proofs and Foundry comparisons as of 2027-01-01. Contract code and deployment are unchanged.
+
 - [Signatures from Safes and other contract wallets](tasks/contract-wallet-signatures.md): December 24; review and
   real-Safe tests on top of PR #230, with an [upgrade plan](../plans/contract-wallet-signatures-upgrade-plan.md);
   owner review pending, no live deployment.
