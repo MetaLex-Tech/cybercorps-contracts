@@ -13,10 +13,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 if __package__:
-    from . import fee_ast, layer_ast, vault_ast
+    from . import fee_ast, layer_ast, quote_ast, vault_ast
 else:
     import fee_ast
     import layer_ast
+    import quote_ast
     import vault_ast
 
 HERE = Path(__file__).resolve().parents[1]
@@ -336,7 +337,13 @@ def check_sources():
         layer_ast.TARGET.read_text() == layer_ast.render(sources),
         "LayerChecks.lean differs from the extension predicates. Review and regenerate the terms.",
     )
-    print("Matched seven extracted functions against the compiler AST.")
+    require(
+        quote_ast.TARGET.read_text() == quote_ast.render(sources),
+        "Quote.lean differs from secondary fill pricing. Review and regenerate the terms.",
+    )
+    print(
+        "Matched seven pure functions, the threshold test and the fill price block against the compiler AST."
+    )
     return paths, sources, pin
 
 

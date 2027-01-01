@@ -9,12 +9,13 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 if __package__:
-    from . import catalog, compare, fee_ast, layer_ast, vault_ast
+    from . import catalog, compare, fee_ast, layer_ast, quote_ast, vault_ast
 else:
     import catalog
     import compare
     import fee_ast
     import layer_ast
+    import quote_ast
     import vault_ast
 
 
@@ -172,6 +173,28 @@ example : let t : Cyber.Fees.Terms := ⟨10000,100,1000,1,2⟩
         fn["parameters"]["parameters"][0]["typeName"]["referencedDeclaration"] = 0
         with self.assertRaisesRegex(ValueError, "struct argument"):
             layer_ast.render(src)
+
+    def test_quote_refuses_wrong_field_or_threshold_call(self):
+        for kind in ("field", "call"):
+            with self.subTest(kind=kind):
+                src = self.copy_sources(quote_ast.SOURCE)
+                lib = vault_ast.library(src, quote_ast.SOURCE, "SecondaryTradeStorage")
+                body = named(lib, "_acceptOffer")["body"]["statements"]
+                if kind == "field":
+                    body[7]["initialValue"]["leftExpression"]["referencedDeclaration"] = 0
+                else:
+                    body[12]["trueBody"]["statements"][3]["expression"]["expression"][
+                        "referencedDeclaration"
+                    ] = 0
+                with self.assertRaisesRegex(ValueError, "binding"):
+                    quote_ast.render(src)
+
+    def test_quote_minimum_boundary(self):
+        src = self.copy_sources(quote_ast.SOURCE)
+        lib = vault_ast.library(src, quote_ast.SOURCE, "SecondaryTradeStorage")
+        body = named(lib, "_checkMinTradeThreshold")["body"]["statements"]
+        body[1]["condition"]["rightExpression"]["operator"] = ">"
+        self.assertNotEqual(quote_ast.render(src), quote_ast.TARGET.read_text())
 
     def test_lean_rejects_missing_non_theorem_unproved_and_assumed(self):
         cases = [

@@ -150,6 +150,32 @@ def replay : IO Unit := do
         emitRow "trade" [sell.toNat, op, n, b.accepted, b.paid, b.closed, b.distributed,
           b.reserved, b.cash, b.cancelled.toNat, b.pending.length]
 
+-- Run the extracted pricing fragment on fresh offers, after a partial
+-- void, and on two large sells where multiplication must fail.
+def tryQuote (t : Terms) (history : Bool) (k m p : Nat) : IO Unit := do
+  let fresh := post t
+  let b := if history then
+      let two := accept t (accept t fresh 1) 1
+      voidFill t two ⟨1,1⟩ (two.pending.take 1)
+    else fresh
+  let result := evaluate t b k m p
+  let reason := if result.isSome then 0
+    else if k = 0 then 1
+    else if k > t.units - b.accepted then 2
+    else if t.price * (b.accepted + k) ≥ Index.limit then 3
+    else if t.price > 0 && charge t b.accepted b.paid k == 0 then 4
+    else 1
+  emitRow "quote" [t.sell.toNat, t.price, history.toNat, k, m, p, b.accepted, b.paid,
+    reason, result.getD 0]
+
+def quotes : IO Unit := do
+  for sell in [true,false] do
+    for (price,history) in [(0,false),(1,false),(2,false),(5,false),(7,false),(5,true)] do
+      for (m,p) in [(0,0),(1,1),(2,0),(0,2),(4,10)] do
+        for k in [0,1,2,3,4] do
+          tryQuote ⟨3,price,sell⟩ history k m p
+  for k in [2,3] do tryQuote ⟨3,Index.limit - 1,true⟩ false k 0 0
+
 end Trades
 
 def allocations : IO Unit := do
@@ -494,6 +520,7 @@ def main : IO Unit := do
   switches
   VaultTrace.vault
   Trades.replay
+  Trades.quotes
   allocations
   Paid.cases
   Paid.pooled

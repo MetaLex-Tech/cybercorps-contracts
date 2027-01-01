@@ -22,6 +22,7 @@ SHAPES = {
     "switch": (104, 11),
     "vault": (207, 11),
     "trade": (62, 11),
+    "quote": (302, 10),
     "round": (36, 6),
     "payment": (1276, 14),
     "pooled": (23, 14),

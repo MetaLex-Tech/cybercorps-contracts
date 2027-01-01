@@ -7,6 +7,7 @@ import {CyberAgreementRegistry} from "../src/CyberAgreementRegistry.sol";
 import {CyberCorpFactory} from "../src/CyberCorpFactory.sol";
 import {RoundManager, RoundManagerFactory} from "../src/RoundManagerFactory.sol";
 import {ILedgerEntryToken} from "../src/interfaces/ILedgerEntryToken.sol";
+import {ISecondaryTradeStorage} from "../src/interfaces/ISecondaryTradeStorage.sol";
 import {Round, RoundType} from "../src/libs/RoundLib.sol";
 import {Token} from "../src/storage/LexScrowStorage.sol";
 import {Offer, OfferStatus, PostOfferParams, SecondaryEscrowStatus} from "../src/storage/SecondaryTradeStorage.sol";
@@ -15,6 +16,52 @@ import {CyberCorpHelper, MockPaymentToken} from "../test/RoundManagerTest.t.sol"
 import {Test} from "forge-std/Test.sol";
 
 contract CompareTrade is DealManagerSecondaryTradeTest {
+    function attemptQuote(bool sell, bytes32 id, uint256 k) external {
+        require(msg.sender == address(this));
+        if (sell) _acceptSellOfferPartial(id, k);
+        else _acceptBuyOfferPartial(id, k);
+    }
+
+    function testLeanQuote() public {
+        uint256[10][] memory rows = abi.decode(vm.readFileBinary("test/res/quote.bin"), (uint256[10][]));
+        uint256 initial = vm.snapshotState();
+        for (uint256 i; i < rows.length; ++i) {
+            assertTrue(vm.revertToState(initial));
+            uint256[10] memory r = rows[i];
+            bool sell = r[0] == 1;
+            PostOfferParams memory p = sell ? _defaultSellOfferParams() : _defaultBuyOfferParams();
+            p.units = 3;
+            p.consideration = r[1];
+            vm.prank(sell ? seller : buyer);
+            bytes32 id = dm.postOffer(_signedOffer(p));
+            if (r[2] == 1) {
+                this.attemptQuote(sell, id, 1);
+                this.attemptQuote(sell, id, 1);
+                _voidSettlementBothParties(dm.getOffer(id).settlementAgreementIds[0]);
+            }
+            vm.prank(owner);
+            dm.setMinTradeThreshold(r[4], r[5]);
+            Offer memory prior = dm.getOffer(id);
+            assertEq(prior.unitsAccepted, r[6]);
+            assertEq(prior.paymentAccepted, r[7]);
+
+            (bool ok, bytes memory err) = address(this).call(abi.encodeCall(this.attemptQuote, (sell, id, r[3])));
+            assertEq(ok, r[8] == 0, vm.toString(i));
+            if (r[8] == 1) {
+                assertEq(err, abi.encodeWithSelector(ISecondaryTradeStorage.BelowMinTradeThreshold.selector));
+            }
+            if (r[8] == 2) assertEq(err, abi.encodeWithSelector(ISecondaryTradeStorage.UnitsExceedOffer.selector));
+            if (r[8] == 3) assertEq(err, abi.encodeWithSignature("Panic(uint256)", uint256(0x11)));
+            if (r[8] == 4) {
+                assertEq(err, abi.encodeWithSelector(ISecondaryTradeStorage.ZeroConsiderationFill.selector));
+            }
+            Offer memory afterQuote = dm.getOffer(id);
+            assertEq(afterQuote.unitsAccepted, r[6] + (ok ? r[3] : 0));
+            assertEq(afterQuote.paymentAccepted, r[7] + r[9]);
+            assertEq(afterQuote.settlementAgreementIds.length, prior.settlementAgreementIds.length + (ok ? 1 : 0));
+        }
+    }
+
     function testLeanTrade() public {
         uint256[11][] memory rows = abi.decode(vm.readFileBinary("test/res/trade.bin"), (uint256[11][]));
         uint256 initial = vm.snapshotState();

@@ -1,6 +1,6 @@
 import Cyber.Index
 
-/-! Semantics of the unsigned operations in ProportionalVaultMath.
+/-! Semantics of unsigned vault and secondary fill arithmetic.
     A failed check returns none. Math.log2 and Math.mulDiv are primitives
     with their mathematical specifications, including the mulDiv fit check.
     The arguments supplied to extracted functions are uint256 inputs. -/
@@ -16,6 +16,12 @@ def sub (x y : W) : W := do
   let a ← x
   let b ← y
   if a < b then none else some (a - b)
+def mulW (x y : W) : W := do bounded ((← x) * (← y))
+def divW (x y : W) : W := do
+  let a ← x
+  let b ← y
+  if b = 0 then none else some (a / b)
+def ltW (x y : W) : B := do return decide ((← x) < (← y))
 def shl (x y : W) : W := do
   let a ← x
   let b ← y

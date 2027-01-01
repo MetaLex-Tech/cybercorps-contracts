@@ -13,7 +13,7 @@ A state invariant holds in every reachable state of a specified model. For examp
 | Kind | Entries | With a Lean link | Question |
 |---|---:|---:|---|
 | State | 40 | 40 | What stays true at the specified observation points? |
-| Guard | 146 | 25 | What must hold for this action or branch? |
+| Guard | 146 | 28 | What must hold for this action or branch? |
 | Step | 104 | 31 | What does the successful action change or preserve? |
 | Value | 73 | 24 | What value does the function compute? |
 | Limit | 22 | 9 | Which stronger interpretation fails or exceeds the implementation? |
@@ -31,14 +31,14 @@ There are **363 rules about the implementation** and **37 limits, assumptions an
 | [Certificates, custody and registration](catalog/certificates.md) | 35 | 4 | 14 |
 | [Conditions on transfers, settlements and conversions](catalog/conditions.md) | 22 | 2 | 5 |
 | [LeXcheX, badges and eligibility](catalog/credentials.md) | 36 | 3 | 7 |
-| [Primary deals and secondary trades](catalog/deals.md) | 52 | 6 | 17 |
+| [Primary deals and secondary trades](catalog/deals.md) | 52 | 6 | 20 |
 | [Holder tracking and caps](catalog/holders.md) | 21 | 4 | 14 |
 | [Issuance, scrip and pooled backing](catalog/issuance.md) | 47 | 8 | 21 |
 | [Transfer hooks, pool fees, extensions and legacy shares](catalog/periphery.md) | 42 | 1 | 12 |
 | [Fundraising rounds](catalog/rounds.md) | 35 | 2 | 8 |
-| **Total** | **400** | **40** | **130** |
+| **Total** | **400** | **40** | **133** |
 
-The catalogue links 178 distinct Lean theorems. A link may cover one part of an entry.
+The catalogue links 182 distinct Lean theorems. A link may cover one part of an entry.
 
 <!-- counts:end -->
 
@@ -46,7 +46,7 @@ The catalogue links 178 distinct Lean theorems. A link may cover one part of an 
 
 **The fee ceiling permits more than one payout.** The [written INV-2](../specs/payment-agreement-finalizer.md#L161) allows a zero fee on every payment. On 10,000 base units at 100 basis points, both (10,000, 0) and (9,900, 100) meet its bounds. For distinct nonzero recipients the implementation returns the second pair. [Lean proves both the counterexample and uniqueness under the exact formula](Cyber/Fees.lean). It also [checks that formula against the extracted function](Cyber/FeeProof.lean), including short circuits and checked arithmetic.
 
-**A void can change the price per surviving unit.** For an offer of three units for five, accept one unit twice. The first costs one and the second costs two. Void the first. One unit remains accepted for two, although the standalone floor is one. A subsequent successful acceptance restores the cumulative floor. With a positive price and quantity, the full price is recorded exactly when the full quantity is accepted. See [OFFER-12 through OFFER-15 and OFFER-30](catalog/deals.md), [the general proof](Cyber/Trade.lean) and [both buy and sell replays](CompareLifecycle.t.sol).
+**A void can change the price per surviving unit.** For an offer of three units for five, accept one unit twice. The first costs one and the second costs two. Void the first. One unit remains accepted for two, although the standalone floor is one. A subsequent successful acceptance restores the cumulative floor. With a positive price and quantity, the full price is recorded exactly when the full quantity is accepted. Taking all remaining units bypasses the two ticket minima. The [extracted price block](Cyber/QuoteProof.lean) accepts that quantity exactly when total price times total units fits a uint256. Other guards can still refuse the trade. See [OFFER-12 through OFFER-15 and OFFER-30](catalog/deals.md), [the general proof](Cyber/Trade.lean) and [both buy and sell replays](CompareLifecycle.t.sol).
 
 **A payment can remain in custody after the registry voids the agreement.** In the [two-party example](Cyber/Payment.lean), both parties request void directly at the registry. Local status stays PAID until cleanup. The [connection to the pool and registry models](Cyber/Settlement.lean) accounts for that balance and the subsequent refund. For a successful call with exact token movements, the surplus over posted obligations stays constant.
 
@@ -76,15 +76,16 @@ The three [existing stateful Foundry checks](../test/PaymentAgreementFinalizerIn
 
 The [source index](sources.md) covers 142 local Solidity files. Every declared public or external function with a body has a file-and-name reference. The 570 write and 474 read declarations count overloads separately. One reference can cover multiple overloads. The index also reports 216 public fields, static links to internal functions and 69 internal helpers outside those links. An index entry locates code. It does not prove every path in that code.
 
-Seven functions have **source-derived Lean terms**. The check recompiles the sources with solc, reads the typed abstract syntax tree and compares the generated terms byte for byte.
+Seven pure functions, the minimum-trade test and the pricing block inside offer acceptance have **source-derived Lean terms**. The check recompiles the sources with solc, reads the typed abstract syntax tree and compares the generated terms byte for byte.
 
 | Solidity function | Generated term and proof | Boundary |
 |---|---|---|
 | PaymentAgreementFinalizer.computeFee | [Term](Cyber/PaymentFee.lean), [checked operations](Cyber/Checked.lean), [proof](Cyber/FeeProof.lean) | ABI values, checked multiplication, subtraction, division and exemption branches. |
 | ProportionalVaultMath.balance and reduce | [Terms](Cyber/VaultMath.lean), [word operations](Cyber/Word.lean), [proof](Cyber/VaultProof.lean) | Normalized indices, valid reduction inputs and explicit word bounds. Math.log2 and Math.mulDiv use their mathematical specifications. |
+| SecondaryTradeStorage._checkMinTradeThreshold and the [price block in _acceptOffer](../src/storage/SecondaryTradeStorage.sol#L359) | [Terms](Cyber/Quote.lean), [proofs](Cyber/QuoteProof.lean) | Selected offer and minimum fields, after the pathway check and before expiry. Checks the arithmetic, both ticket floors and the last-fill exception. Later calls and writes are outside the block. |
 | ShareCertDataLayerLib._deriveContributors, ShareExtensionLogic._validateSeriesTermsInternal and _validateCertificateDataInternal, SAFOExtension._validate | [Terms](Cyber/LayerChecks.lean), [proofs](Cyber/Layers.lean) | Boolean contributors and acceptance on decoded fields. Enum tags use declaration order. Error strings, serialization and the list-copy loops are outside the translation. |
 
-The compiler, the restricted [fee](tools/fee_ast.py), [vault](tools/vault_ast.py) and [extension](tools/layer_ast.py) translators, and the semantics assigned to their primitives are trusted. No proof checks the translation itself, compiler correctness, deployed bytecode or library linking. The other definitions are handwritten projections. Each theorem proves its Lean statement under its own hypotheses. A link can support one clause, a conditional consequence or a counterexample.
+The compiler, the restricted [fee](tools/fee_ast.py), [vault](tools/vault_ast.py), [pricing](tools/quote_ast.py) and [extension](tools/layer_ast.py) translators, and the semantics assigned to their primitives are trusted. No proof checks the translation itself, compiler correctness, deployed bytecode or library linking. The other definitions are handwritten projections. Each theorem proves its Lean statement under its own hypotheses. A link can support one clause, a conditional consequence or a counterexample.
 
 Most arithmetic uses natural numbers for successful checked Solidity calls. Each relevant intermediate must fit unless the theorem explicitly handles failure. Addresses and identifiers are opaque. Signatures, proof verification, hook outcomes, token behavior and external facts enter as assumptions where indicated. The models observe completed calls and omit gas, adversarial callbacks, storage layout and proxy upgrades.
 
@@ -118,7 +119,7 @@ python3 formal/tools/catalog.py --export "$(mktemp -d)/rules.json"
 unshare --user --map-root-user --net python3 formal/tools/compare.py
 ```
 
-The default catalogue check pins the 213 Solidity compiler inputs, checks the seven translations and the generated indexes, builds the Lean library and inspects every linked theorem's transitive axiom dependencies. It allows only `propext`, `Quot.sound` and `Classical.choice`. The coverage-only option skips the Lean build and axiom check. The optional JSON export includes paths and lines for each rule and refuses to replace an existing file.
+The default catalogue check pins the 213 Solidity compiler inputs, checks the source translations and the generated indexes, builds the Lean library and inspects every linked theorem's transitive axiom dependencies. It allows only `propext`, `Quot.sound` and `Classical.choice`. The coverage-only option skips the Lean build and axiom check. The optional JSON export includes paths and lines for each rule and refuses to replace an existing file.
 
 The [comparison runner](tools/compare.py) packs [Lean-generated cases](Vectors.lean) and runs only the dedicated tests in an isolated temporary project. It uses local test keys, mocks and the checkout's Solidity. The Linux command above also disables network access. No fork, hosted chain or production credentials are needed.
 
@@ -126,12 +127,12 @@ The [comparison runner](tools/compare.py) packs [Lean-generated cases](Vectors.l
 |---|---:|---|
 | [Fees, balance, reduction](Compare.t.sol) | 468 + 2,250 + 620 | Return values and arithmetic refusals, including large shifts and overflow. |
 | [Roles, switches, vault](Compare.t.sol) | 891 + 104 + 207 | Threshold and exact role checks, rotation and stop transitions, deposits, losses, checkpoints and reset. |
-| [Offers and rounds](CompareLifecycle.t.sol) | 62 + 36 | Buy and sell reservations, refunds, voids, cancellation, unit transfer and six-decimal allocations. |
+| [Offers and rounds](CompareLifecycle.t.sol) | 62 + 302 + 36 | Buy and sell reservations, refunds, voids, cancellation, 94 accepted and 208 refused price attempts, unit transfer and six-decimal allocations. |
 | [Payments and pooled balances](ComparePayment.t.sol) | 1,276 + 23 | Eleven actions from each reachable control state in four deadline settings. Five agreements interleave payments, settlement and voids with distinct terms. |
 | [Tracker, scrip, weighted tally](CompareHolders.t.sol) | 127 + 223 + 116 | Generation changes, plan labels, cap and freeze behavior, sampled weights, lapsed deadlines and batch refreshes. |
 | [Share layers, series, certificate, SAFO, split](CompareLayers.t.sol) | 216 + 896 + 96 + 512 + 81 | Precedence, empty overrides, validation, computed payment percentage, encoded terms and split arithmetic. |
 
-The 18 tests compared **8,204** cases or steps. They include selected inputs, refusals and successive states of a trace. They do not exhaust Solidity inputs, executions or caller combinations. The independent nonfork selection passed 1,867 tests across 106 suites at the same source revision. These results do not establish deployment or integration acceptance.
+The 19 tests compared **8,506** cases or steps. They include selected inputs, refusals and successive states of a trace. They do not exhaust Solidity inputs, executions or caller combinations. The independent nonfork selection passed 1,867 tests across 106 suites at the same source revision. These results do not establish deployment or integration acceptance.
 
 ## Updating the catalogue
 
