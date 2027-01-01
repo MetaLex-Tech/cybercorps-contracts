@@ -30,16 +30,15 @@ def indices : IO Unit := do
     for current in norms do
       for snap in norms do
         for d in [0, 1, 2, 63, 127, 254, 255, 256, 257, top] do
-          let result := Index.balance amount current snap d
-          let fits := decide (result ≤ top)
-          emitRow "balance" [amount, current, snap, d, fits.toNat, if fits then result else 0]
+          let result := Word.balance amount current snap d
+          emitRow "balance" [amount, current, snap, d, result.isSome.toNat, result.getD 0]
   for m in norms do
     for p in [1, 2, 3, 11, 1000, 2^128, one+1, top] do
       for r in [1, max 1 (p/3), max 1 (p/2), max 1 (p-1), p].eraseDups do
         for scale in [0, 255, top-1, top] do
-          let (next, s) := Index.reduce m scale r p
-          let fits := decide (s ≤ top)
-          emitRow "reduce" [m, scale, r, p, fits.toNat, if fits then next else 0, if fits then s else 0]
+          let result := Word.reduce m scale r p
+          let (next, s) := result.getD (0,0)
+          emitRow "reduce" [m, scale, r, p, result.isSome.toNat, next, s]
 
 def roles : IO Unit := do
   let levels := [0, 1, 97, 98, 99, 100, 200, 201, Index.limit-1]

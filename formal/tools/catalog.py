@@ -11,9 +11,9 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 if __package__:
-    from . import fee_ast
+    from . import fee_ast, vault_ast
 else:
-    import fee_ast
+    import fee_ast, vault_ast
 
 HERE = Path(__file__).resolve().parents[1]
 ROOT = HERE.parent
@@ -157,7 +157,9 @@ def main():
     paths, sources, pin = parse_sources()
     require(fee_ast.TARGET.read_text() == fee_ast.render(sources),
             'PaymentFee.lean differs from computeFee. Review the AST and regenerate the term.')
-    print('Matched the extracted computeFee program against the compiler AST.')
+    require(vault_ast.TARGET.read_text() == vault_ast.render(sources),
+            'VaultMath.lean differs from ProportionalVaultMath. Review the AST and regenerate the terms.')
+    print('Matched the extracted computeFee, balance and reduce programs against the compiler AST.')
     require(len({p.stem for p in paths}) == len(paths), 'Use unique source stems')
     refs, writes, groups = declarations(paths, sources)
     rows = list(read_rows())
