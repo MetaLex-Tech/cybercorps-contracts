@@ -160,6 +160,50 @@ def allocations : IO Unit := do
         emitRow "round" [price * Round.wad, candidate, escrow, charged, escrow - charged,
           Round.units candidate 6 (price * Round.wad)]
 
+namespace Paid
+open Payment
+
+-- Each byte identifies a successful action (1..11). Bit 4 indicates that
+-- it occurred strictly after expiry. The earliest byte is least significant.
+def commands : List Command :=
+  [.sign,.pay,.atomic,.finish,.askA,.askB,.revoke,.directA,.directB,.sync,.expire]
+
+abbrev Paths := Array (Agreement × List Nat)
+
+def paths (expiry now : Nat) (seeds : Paths) : IO Paths := do
+  let mut seen := seeds
+  let mut i := 0
+  while i < seen.size do
+    let some (s, path) := seen[i]? | throw (IO.userError "missing agreement")
+    for (cmd, k) in commands.zipIdx 1 do
+      if let some t := Payment.run s expiry now cmd then
+        unless seen.any (·.1 == t) do
+          let op := if now > 100 then k + 16 else k
+          seen := seen.push (t, path ++ [op])
+    i := i + 1
+  return seen
+
+def cases : IO Unit := do
+  let initial := #[(({} : Agreement), ([] : List Nat))]
+  let terms : Fees.Terms := ⟨10000 * 10^6, 10, 10, 1, 2⟩
+  let some (net, fee) := Checked.run Checked.payment terms | throw (IO.userError "fee computation")
+  for (expiry, now) in [(0,100),(100,99),(100,100),(100,101)] do
+    let seeds ← if now == 101 then paths 100 100 initial else pure initial
+    let states ← paths expiry now seeds
+    for (s, path) in states do
+      let prefixCode := path.foldr (fun op acc => 256 * acc + op) 0
+      for (cmd, k) in commands.zipIdx 1 do
+        let result := Payment.run s expiry now cmd
+        let t := result.getD s
+        let phase := match t.phase with
+          | .pending => 1 | .paid => 2 | .finalized => 3 | .voided => 4
+        let held := Escrow.held {terms, status := t.phase}
+        let settled := t.phase == .finalized
+        emitRow "payment" [expiry, now, prefixCode, k, result.isSome.toNat, phase, t.signedA.toNat,
+          t.signedB.toNat, t.voided.toNat, held, if settled then net else 0, if settled then fee else 0]
+
+end Paid
+
 def main : IO Unit := do
   payments
   indices
@@ -168,3 +212,4 @@ def main : IO Unit := do
   VaultTrace.vault
   Trades.replay
   allocations
+  Paid.cases
