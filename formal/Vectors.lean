@@ -204,6 +204,118 @@ def cases : IO Unit := do
 
 end Paid
 
+namespace Tracker
+open Lots
+
+-- Attach, detach, backfill, mint, assign, void, unvoid, label, mark, sync.
+-- A printer has four known holders and two valid, unexpired credentials.
+-- The expected result is a fresh recount of all observed lots after each action.
+def trace : IO Unit := do
+  let mut scan : Scan := {}
+  let mut lots : Array Lot := #[]
+  let mut known : Array Lot := #[]
+  let mut marks : Array Bool := Array.replicate 5 false
+  let steps : List (Nat × Nat × Nat) :=
+    [(0,0,0),(3,0,1),(7,0,1),(3,1,1),(3,2,2),(3,3,3),(3,4,4),(7,2,1),
+     (7,1,1),(8,1,1),(8,1,0),(5,0,0),(6,0,0),(4,0,4),(9,0,0),(9,0,0),
+     (5,3,0),(6,3,0),(4,1,2),(7,1,1),(7,2,0),(5,2,0),(5,1,0),(6,2,0),
+     (1,0,0),(8,3,1),(3,5,3),(0,0,0),(2,0,0),(2,2,0),(3,6,1),(9,5,0),
+     (7,4,1),(2,1,0),(2,20,0),(2,10,0),(6,1,0),(8,3,0),(7,5,1),(7,3,1),
+     (4,5,4),(4,3,2),(4,2,1),(1,0,0),(0,0,0),(2,3,0),(2,4,0)] ++
+    ((List.range 16).flatMap fun i =>
+      [(7,i%7,i%2),(5,i%7,0),(6,i%7,0),(8,i%4+1,i%2),(9,i%7,0)])
+  for (op,i,n) in steps do
+    if op == 0 then
+      scan := attach scan (some lots.size)
+      known := Array.replicate lots.size {}
+    else if op == 1 then
+      scan := {scan with attached := false}
+    else if op == 2 then
+      let start := scan.cursor
+      scan := advance scan lots.size i
+      for j in [start:scan.cursor] do
+        let some x := lots[j]? | throw (IO.userError "lot missing")
+        let some old := known[j]? | throw (IO.userError "row missing")
+        known := known.set! j (sync old x.owner x.live)
+    else if op == 8 then
+      marks := marks.set! i (n == 1)
+    else
+      if op == 3 then
+        lots := lots.push ⟨n,true,0⟩
+        known := known.push {}
+      let some old := lots[i]? | throw (IO.userError "lot missing")
+      let x := match op with
+        | 4 => {old with owner := n}
+        | 5 => {old with live := false}
+        | 6 => {old with live := true}
+        | _ => old
+      lots := lots.set! i x
+      if scan.attached then
+        let some prev := known[i]? | throw (IO.userError "row missing")
+        let l := if op == 7 then {prev with label := if n == 1 then x.owner else 0} else prev
+        known := known.set! i (sync l x.owner x.live)
+    let book := if scan.attached then known.toList else []
+    let rows := [1,2,3,4].map fun who =>
+      classify (count who book) ((who == 1 || who == 3) && !marks[who]!)
+    let c := Holders.direct rows
+    let totals := [1,2,3,4].flatMap fun who =>
+      let v := count who book
+      [v.live, v.plan]
+    emitRow "tracker" ([op, i, n, scan.attached.toNat, scan.generation, scan.cursor, scan.target,
+      (ready scan).toNat, c.total, c.nonAccredited, c.excludingPlan, c.nonAccreditedExcludingPlan] ++ totals)
+
+end Tracker
+
+namespace Fungible
+open Cyber.Scrip
+
+-- Operations 0..4 are mint, burn, transfer, forced transfer and forced burn.
+-- 5 sets cap, 6 freeze, 7 hook result, 8..10 disable freeze, transfer or burn.
+def trace : IO Unit := do
+  let mut flags : Features := ⟨true,true,true⟩
+  let mut cap := 0
+  let mut holders := 0
+  let mut hooks := true
+  let mut balances := #[0,0,0,0]
+  let mut frozen := #[false,false,false,false]
+  let steps : List (Nat × Nat × Nat × Nat) :=
+    [(5,0,0,1),(0,0,1,2),(2,1,2,1),(3,1,2,1),(0,0,3,1),(1,1,0,1),(2,2,1,1),
+     (5,0,0,0),(0,0,2,5),(6,2,0,1),(2,2,2,0),(2,2,2,1),(1,2,0,1),(3,2,1,3),
+     (7,0,0,0),(0,0,1,1),(3,1,3,1),(4,2,0,1),(3,1,1,0),(8,0,0,0),(6,1,0,1),
+     (7,0,0,1),(2,3,1,1),(0,0,2,3),(2,2,3,4),(9,0,0,0),(10,0,0,0),(3,2,1,1),
+     (4,2,0,1),(0,0,1,4),(0,0,3,4)] ++
+    (List.range 48).flatMap (fun i =>
+      [(5,0,0,i%4),(2,i%3+1,(i+1)%3+1,i%5),(1,(i+1)%3+1,0,i%3),(0,0,i%3+1,i%4)])
+  for (op,src,dst,n) in steps do
+    let a := balances[src]!
+    let b := balances[dst]!
+    let free := !flags.freeze || (!frozen[src]! && !frozen[dst]!)
+    let viewOK := preview cap holders (src != 0) (dst != 0) (src == dst) a b n free hooks
+    let mut ok := true
+    if op ≤ 4 then
+      let approved := match op with
+        | 3 => flags.transfer
+        | 4 => flags.burn
+        | _ => allowed cap holders (src != 0) (dst != 0) (src == dst) a b n free hooks
+      ok := approved && (src == 0 || a ≥ n)
+      if ok then
+        holders := updateCount holders (src != 0) (dst != 0) (src == dst) a b n
+        if src != dst then
+          if src != 0 then balances := balances.set! src (a-n)
+          if dst != 0 then balances := balances.set! dst (b+n)
+    else if op == 5 then cap := n
+    else if op == 6 then
+      ok := flags.freeze
+      if ok then frozen := frozen.set! src (n != 0)
+    else if op == 7 then hooks := n != 0
+    else flags := disable flags (if op == 8 then .freeze else if op == 9 then .transfer else .burn)
+    let all := balances.toList.drop 1
+    unless (all.filter (· > 0)).length == holders do throw (IO.userError "holder count mismatch")
+    emitRow "scrip" ([op,src,dst,n,viewOK.toNat,ok.toNat,cap,holders,slots cap holders,all.sum,
+      flags.transfer.toNat,flags.burn.toNat,flags.freeze.toNat] ++ all)
+
+end Fungible
+
 def main : IO Unit := do
   payments
   indices
@@ -213,3 +325,5 @@ def main : IO Unit := do
   Trades.replay
   allocations
   Paid.cases
+  Tracker.trace
+  Fungible.trace

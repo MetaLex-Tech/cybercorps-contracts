@@ -1,6 +1,7 @@
 """Validate the Markdown catalogue against solc's AST and Lean's environment."""
 import argparse
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 import os
@@ -20,6 +21,7 @@ ROOT = HERE.parent
 KINDS = ('State', 'Step', 'Guard', 'Value', 'Limit', 'Trust', 'Progress')
 THEOREM = re.compile(r'[A-Z]\w*\.[a-z]\w*')
 BASE = '10db2c1f42933198c5b9d9fdd89fd58b1001a649'
+PIN = 'ea980d5d1ca945dccf46542d65c183e86ed9df69fee0087f6a9d92127b70e880'
 
 
 def require(test, message):
@@ -76,24 +78,48 @@ def parse_sources():
     return paths, output['sources'], digest.hexdigest()
 
 
+def references(node):
+    """Only direct solc declaration links. Never infer dynamic calls."""
+    if isinstance(node, dict):
+        if 'referencedDeclaration' in node:
+            yield node['referencedDeclaration']
+        for value in node.values():
+            yield from references(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from references(value)
+
+
+@dataclass(frozen=True)
+class Body:
+    path: Path
+    line: int
+    ref: str
+    category: str
+    links: frozenset[int]
+
+
 def declarations(paths, sources):
-    """Keep overloads and same-named functions in different contracts in the count."""
-    refs, writes, groups = defaultdict(list), [], defaultdict(set)
+    """Count bodies separately even when a rule names more than one overload."""
+    bodies, fields, groups = {}, Counter(), defaultdict(set)
     for path in paths:
         data = (ROOT / path).read_bytes()
         for contract in sources[str(path)]['ast']['nodes']:
             for n in contract.get('nodes', []) + [contract]:
+                if n['nodeType'] == 'VariableDeclaration' and n['visibility'] == 'public':
+                    fields[path] += 1
                 if n['nodeType'] not in ('ModifierDefinition', 'FunctionDefinition') or not n.get('body'):
                     continue
                 name = n['name'] or n['kind']
                 ref = path.stem + '.' + name
                 start, size, _ = map(int, n['src'].split(':'))
                 line = data[:start].count(b'\n') + 1
-                refs[ref].append(line)
+                category = 'internal'
+                if n['nodeType'] == 'FunctionDefinition' and n['visibility'] in ('external', 'public'):
+                    category = 'read' if n['stateMutability'] in ('view','pure') else 'write'
+                bodies[n['id']] = Body(path, line, ref, category, frozenset(references(n)))
                 if n['nodeType'] == 'ModifierDefinition':
                     continue
-                if n['visibility'] in ('external', 'public') and n['stateMutability'] not in ('view', 'pure'):
-                    writes.append((ref, line))
                 body = re.sub(rb'\s+', b'', data[start:start+size])
                 mods = {m['modifierName']['name'] for m in n['modifiers']}
                 if name == 'constructor' and body.endswith(b'{_disableInitializers();}'):
@@ -102,7 +128,81 @@ def declarations(paths, sources):
                     groups['@initializer'].add(ref)
                 if name == '_authorizeUpgrade' and 'onlyOwner' in mods:
                     groups['@upgrade'].add(ref)
-    return refs, writes, groups
+    return bodies, fields, groups
+
+
+def classify(bodies, mapped):
+    missing = sorted({b.ref for b in bodies.values() if b.category != 'internal' and not mapped.get(b.ref)})
+    require(not missing, 'Missing public or external references: ' + ' '.join(missing))
+    direct = {k for k, b in bodies.items() if mapped.get(b.ref)}
+    visited, frontier = set(direct), direct
+    while frontier:
+        frontier = {i for k in frontier for i in bodies[k].links if i in bodies and i not in visited}
+        visited.update(frontier)
+    return {k: 'direct' if k in direct else 'linked' if k in visited else 'other' for k in bodies}
+
+
+# Disposition of helpers with no compiler reference path from a named rule.
+# A new file in this list needs an explicit source review.
+HELPERS = {
+    'CertificateImageBuilder': 'Alternate credential renderer and formatting helpers.',
+    'IssuanceManager': 'Unused factory-or-owner modifier. It grants no access on its own.',
+    'lexchexStorage': 'Legacy certificate URI field accessors.',
+    'CyberSharesStorage': 'Separate legacy balances, ownership, enumeration and metadata helpers. No claim that a public entry point runs them.',
+    'IssuanceManagerStorage': 'Internal printer removal. No removal transition in the class model.',
+    'LedgerEntryTokenStorage': 'Raw getters and setters for lot, hook, legend and extension data.',
+    'RoundManagerFactoryStorage': 'Internal base fee getter. The effective caller rate has its own rule.',
+    'SecondaryTradeStorage': 'Internal test for a nonzero escrow counterparty.',
+}
+
+
+def source_index(paths, bodies, fields, mapped, chapters, pin):
+    status = classify(bodies, mapped)
+    totals = Counter(b.category for b in bodies.values())
+    counts = Counter((b.path,b.category) for b in bodies.values())
+    classes = Counter(status.values())
+    unused = defaultdict(list)
+    for k, b in bodies.items():
+        if status[k] == 'other':
+            unused[b.path].append(b)
+    require(set(HELPERS) == {p.stem for p in unused}, 'Review the internal helper dispositions')
+    title = (f"{len(paths)} files, {totals['write']} public or external write declarations, "
+             f"{totals['read']} read declarations and {sum(fields.values())} public fields.")
+    detail = (f"Of {len(bodies)} function and modifier bodies, {classes['direct']} have a direct catalogue reference, "
+              f"{classes['linked']} have a static reference path from one and {classes['other']} are listed below.")
+    print(title)
+    print(detail)
+    index = ['# Source coverage','',f'Base revision [{BASE[:10]}](https://github.com/MetaLex-Tech/cybercorps-contracts/tree/{BASE}/src).',
+             f'The SHA-256 digest of the sorted Solidity sources and imports is `{pin}`.','', title, '',
+             'Every public or external body has a direct reference by file and function name. '
+             'Writes include constructors and public library functions. Reads are pure or view functions. '
+             'Each overload counts separately. A name can refer to several bodies. Public fields include constants '
+             'and are counted separately from explicit functions. Internal includes private functions and modifiers. '
+             'Interface declarations without bodies and inherited dependency functions do not enter the body counts.',
+             '', detail, 'These are navigation checks. Neither a reference nor an entry in a chapter proves a body correct.', '',
+             '| Solidity source | Writes | Reads | Public fields | Internal | Catalogue chapters or scope |',
+             '|---|---:|---:|---:|---:|---|']
+    for path in paths:
+        stem = path.stem
+        scope = ', '.join(f'[{Path(c).stem}](catalog/{c})' for c in sorted(chapters[stem]))
+        if not scope:
+            if stem == 'IssuanceManagerWithMigration':
+                scope = 'Commented out'
+            elif stem in ('CyberCorpConstants', 'FeeTypes'):
+                scope = 'Data definitions'
+            elif not any(b.path == path for b in bodies.values()):
+                scope = 'Interface'
+            else:
+                raise SystemExit('Missing file reference: ' + stem)
+        index.append(f"| [{stem}](../{path}) | {counts[path,'write']} | {counts[path,'read']} | "
+                     f"{fields[path]} | {counts[path,'internal']} | {scope} |")
+    index += ['', '## Other internal helpers', '',
+              'The compiler reference walk follows declaration IDs inside the project. It does not resolve runtime '
+              'dispatch, inline assembly or external callers. Absence of a path does not prove dead code.', '']
+    for path in sorted(unused):
+        index += [f'### {path.stem}', '', HELPERS[path.stem], '',
+                  ', '.join(f"[{b.ref.split('.')[1]}](../{path}#L{b.line})" for b in unused[path]), '']
+    return '\n'.join(index)
 
 
 def expand(items, groups):
@@ -155,13 +255,17 @@ def main():
     parser.add_argument('--coverage-only', action='store_true', help='Skip Lean')
     opts = parser.parse_args()
     paths, sources, pin = parse_sources()
+    require(pin == PIN, f'Solidity source or dependency changed since {BASE}. Review before updating the pin. Current digest: {pin}')
     require(fee_ast.TARGET.read_text() == fee_ast.render(sources),
             'PaymentFee.lean differs from computeFee. Review the AST and regenerate the term.')
     require(vault_ast.TARGET.read_text() == vault_ast.render(sources),
             'VaultMath.lean differs from ProportionalVaultMath. Review the AST and regenerate the terms.')
     print('Matched the extracted computeFee, balance and reduce programs against the compiler AST.')
     require(len({p.stem for p in paths}) == len(paths), 'Use unique source stems')
-    refs, writes, groups = declarations(paths, sources)
+    bodies, fields, groups = declarations(paths, sources)
+    refs = defaultdict(list)
+    for b in bodies.values():
+        refs[b.ref].append(b.line)
     rows = list(read_rows())
     mapped = defaultdict(list)
     chapters = defaultdict(set)
@@ -177,34 +281,10 @@ def main():
         if proofs:
             linked[kind] += 1
         theorems.update(proofs)
-    missing = sorted({ref for ref, _ in writes if not mapped[ref]})
     print(f'{len(rows)} entries, {sum(linked.values())} with model evidence. By kind (entries / linked):')
     for kind in KINDS:
         print(f'  {kind}: {kinds[kind]} / {linked[kind]}')
-    print(f'{len(paths)} files, {len(writes)} write declarations, {len(missing)} unreferenced names.')
-    counts = Counter(ref.split('.')[0] for ref, _ in writes)
-    index = ['# Source coverage', '', f'Base revision [{BASE[:10]}](https://github.com/MetaLex-Tech/cybercorps-contracts/tree/{BASE}/src).',
-             f'The SHA-256 digest of the sorted compiler inputs is `{pin}`.', '',
-             'The count includes constructors, overloads and public library functions declared here. '
-             'It excludes inherited functions from dependencies. A chapter reference identifies a rule to review, '
-             'without asserting that the entire function or file is verified.', '',
-             '| Solidity source | Write declarations | Catalogue chapters or scope |',
-             '|---|---:|---|']
-    for path in paths:
-        stem = path.stem
-        scope = ', '.join(f'[{Path(c).stem}](catalog/{c})' for c in sorted(chapters[stem]))
-        if not scope:
-            if stem == 'IssuanceManagerWithMigration':
-                scope = 'Commented out'
-            elif stem in ('CyberCorpConstants', 'FeeTypes'):
-                scope = 'Data definitions'
-            elif not any(r.startswith(stem + '.') for r in refs):
-                scope = 'Interface'
-            else:
-                missing.append(stem)
-        index.append(f'| [{stem}](../{path}) | {counts[stem]} | {scope} |')
-    require(not missing, 'Missing references: ' + ' '.join(missing))
-    content = '\n'.join(index) + '\n'
+    content = source_index(paths, bodies, fields, mapped, chapters, pin)
     by_stem = {p.stem: p for p in paths}
     locations = proof_locations()
     require(set(locations) == theorems,

@@ -117,4 +117,66 @@ theorem unchanged (count a b n : Nat) (fromAddr toAddr same : Bool) (h : same �
 theorem forceAboveCap :
     updateCount 1 true true false 2 0 1 > 1 := by decide
 
+
+structure Features where
+  transfer : Bool
+  burn : Bool
+  freeze : Bool
+
+inductive Feature where
+  | transfer | burn | freeze
+
+def disable (s : Features) : Feature → Features
+  | .transfer => {s with transfer := false}
+  | .burn => {s with burn := false}
+  | .freeze => {s with freeze := false}
+
+def Subset (t s : Features) :=
+  (t.transfer → s.transfer) ∧ (t.burn → s.burn) ∧ (t.freeze → s.freeze)
+
+theorem irreversible (s : Features) (ops : List Feature) :
+    Subset (ops.foldl disable s) s := by
+  induction ops generalizing s with
+  | nil => simp [Subset]
+  | cons op tail ih =>
+    have h := ih (disable s op)
+    cases op <;> simp [Subset, disable] at h ⊢ <;> grind
+
+-- The freeze and hook decisions are captured at the point of the check.
+-- The ordinary preview can return true even when the debit cannot succeed.
+def capFits (maximum projected : Nat) := maximum == 0 || decide (projected ≤ maximum)
+
+def slots (maximum count : Nat) := if maximum = 0 then 2^256 - 1 else maximum - count
+
+def allowed (maximum count : Nat) (fromAddr toAddr same : Bool) (a b n : Nat)
+    (freezeChecks hooks : Bool) :=
+  (!toAddr || (freezeChecks && hooks)) &&
+    (n == 0 || same || capFits maximum (updateCount count fromAddr toAddr same a b n))
+
+def preview (maximum count : Nat) (fromAddr toAddr same : Bool) (a b n : Nat)
+    (freezeChecks hooks : Bool) :=
+  n == 0 || same || !fromAddr || !toAddr ||
+    allowed maximum count fromAddr toAddr same a b n freezeChecks hooks
+
+theorem ordinaryCap (m count : Nat) (src dst : Bool) (a b n : Nat) (freeze hooks : Bool)
+    (ok : allowed m count src dst false a b n freeze hooks)
+    (limited : 0 < m) (positive : 0 < n) :
+    updateCount count src dst false a b n ≤ m := by
+  simp [allowed, capFits, Nat.ne_of_gt limited, Nat.ne_of_gt positive] at ok
+  exact ok.2
+
+theorem slotsLeft (m c : Nat) (finite : 0 < m) : slots m c = 0 ↔ m ≤ c := by
+  simp [slots, Nat.ne_of_gt finite]
+  omega
+
+theorem fullBalance (count cap a : Nat) (positive : 0 < a)
+    (under : count ≤ cap) (present : 0 < count) :
+    allowed cap count true true false a 0 a true true = true := by
+  simp [allowed, capFits, updateCount, positive]
+  omega
+
+theorem previewMismatch :
+    preview 1 1 true true true 2 2 1 false true = true ∧
+    allowed 1 1 true true true 2 2 1 false true = false := by decide
+
 end Cyber.Scrip

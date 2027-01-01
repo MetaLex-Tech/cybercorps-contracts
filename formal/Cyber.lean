@@ -21,3 +21,4 @@ import Cyber.Once
 import Cyber.FeeProof
 import Cyber.VaultProof
 import Cyber.Payment
+import Cyber.Lots
