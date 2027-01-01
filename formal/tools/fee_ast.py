@@ -4,115 +4,124 @@ Only the declared statement shapes and types below are accepted. Never splice
 Solidity names or arbitrary source text into Lean. The normal check regenerates
 the file in memory and requires an exact match with the checked-in term.
 """
+
 from pathlib import Path
 
-TARGET = Path(__file__).resolve().parents[1] / 'Cyber' / 'PaymentFee.lean'
+TARGET = Path(__file__).resolve().parents[1] / "Cyber" / "PaymentFee.lean"
 
 
 def check(ok, what):
     if not ok:
-        raise ValueError('Unsupported computeFee syntax: ' + what)
+        raise ValueError("Unsupported computeFee syntax: " + what)
 
 
 def kind(node, name):
-    check(node['nodeType'] == name, name)
+    check(node["nodeType"] == name, name)
 
 
 def number(node):
-    kind(node, 'Literal')
-    check(node['kind'] == 'number' and not node.get('subdenomination'), 'integer')
-    value = int(node['value'].replace('_', ''), 10)
-    check(0 <= value < 2**256 and node['typeDescriptions']['typeString'] == f'int_const {value}',
-          'unscaled literal')
+    kind(node, "Literal")
+    check(node["kind"] == "number" and not node.get("subdenomination"), "integer")
+    value = int(node["value"].replace("_", ""), 10)
+    check(
+        0 <= value < 2**256 and node["typeDescriptions"]["typeString"] == f"int_const {value}",
+        "unscaled literal",
+    )
     return value
 
 
 def extract(ast):
-    (contract,) = [c for c in ast['nodes'] if c.get('name') == 'PaymentAgreementFinalizer']
-    kind(contract, 'ContractDefinition')
-    (fn,) = [n for n in contract['nodes'] if n.get('name') == 'computeFee']
-    (basis,) = [n for n in contract['nodes'] if n.get('name') == 'BASIS_POINTS']
-    kind(fn, 'FunctionDefinition')
-    kind(basis, 'VariableDeclaration')
-    check(fn['visibility'] == 'public' and fn['stateMutability'] == 'pure' and not fn['modifiers'],
-          'public pure without modifiers')
-    check(basis['constant'] and basis['typeDescriptions']['typeString'] == 'uint16', 'basis')
-    params = fn['parameters']['parameters']
-    net, fee = fn['returnParameters']['parameters']
-    types = [p['typeDescriptions']['typeString'] for p in params + [net, fee]]
-    check(types == ['uint256', 'uint16', 'address', 'address', 'uint256', 'uint256'], 'ABI')
-    env = {p['id']: '.' + k for p, k in zip(params, ('amount', 'bps', 'recipient', 'platform'))}
-    env[basis['id']] = f"(.literal {number(basis['value'])})"
+    (contract,) = [c for c in ast["nodes"] if c.get("name") == "PaymentAgreementFinalizer"]
+    kind(contract, "ContractDefinition")
+    (fn,) = [n for n in contract["nodes"] if n.get("name") == "computeFee"]
+    (basis,) = [n for n in contract["nodes"] if n.get("name") == "BASIS_POINTS"]
+    kind(fn, "FunctionDefinition")
+    kind(basis, "VariableDeclaration")
+    check(
+        fn["visibility"] == "public" and fn["stateMutability"] == "pure" and not fn["modifiers"],
+        "public pure without modifiers",
+    )
+    check(basis["constant"] and basis["typeDescriptions"]["typeString"] == "uint16", "basis")
+    params = fn["parameters"]["parameters"]
+    net, fee = fn["returnParameters"]["parameters"]
+    types = [p["typeDescriptions"]["typeString"] for p in params + [net, fee]]
+    check(types == ["uint256", "uint16", "address", "address", "uint256", "uint256"], "ABI")
+    env = {p["id"]: "." + k for p, k in zip(params, ("amount", "bps", "recipient", "platform"))}
+    env[basis["id"]] = f"(.literal {number(basis['value'])})"
 
     def arg(n):
-        if n['nodeType'] == 'Literal':
-            return f'(.literal {number(n)})'
-        if n['nodeType'] == 'FunctionCall':
-            check(n['kind'] == 'typeConversion', 'only widening or address(0)')
-            kind(n['expression'], 'ElementaryTypeNameExpression')
-            cast = n['expression']['typeName']['name']
-            x, = n['arguments']
-            if cast == 'address':
-                check(number(x) == 0, 'address(0)')
+        if n["nodeType"] == "Literal":
+            return f"(.literal {number(n)})"
+        if n["nodeType"] == "FunctionCall":
+            check(n["kind"] == "typeConversion", "only widening or address(0)")
+            kind(n["expression"], "ElementaryTypeNameExpression")
+            cast = n["expression"]["typeName"]["name"]
+            (x,) = n["arguments"]
+            if cast == "address":
+                check(number(x) == 0, "address(0)")
             else:
-                check(cast == 'uint256' and x['typeDescriptions']['typeString'] in ('uint16', 'uint256'),
-                      'unsigned widening')
+                check(
+                    cast == "uint256" and x["typeDescriptions"]["typeString"] in ("uint16", "uint256"),
+                    "unsigned widening",
+                )
             return arg(x)
-        kind(n, 'Identifier')
-        check(n['referencedDeclaration'] in env, 'unknown binding')
-        return env[n['referencedDeclaration']]
+        kind(n, "Identifier")
+        check(n["referencedDeclaration"] in env, "unknown binding")
+        return env[n["referencedDeclaration"]]
 
     def cond(n):
-        kind(n, 'BinaryOperation')
-        check(n['typeDescriptions']['typeString'] == 'bool', 'boolean guard')
-        if n['operator'] == '||':
-            f, op = cond, 'either'
+        kind(n, "BinaryOperation")
+        check(n["typeDescriptions"]["typeString"] == "bool", "boolean guard")
+        if n["operator"] == "||":
+            f, op = cond, "either"
         else:
-            check(n['operator'] == '==', 'equality')
-            f, op = arg, 'eq'
+            check(n["operator"] == "==", "equality")
+            f, op = arg, "eq"
         return f"(.{op} {f(n['leftExpression'])} {f(n['rightExpression'])})"
 
     def expr(n):
-        if n['nodeType'] == 'TupleExpression':
-            x, = n['components']
+        if n["nodeType"] == "TupleExpression":
+            (x,) = n["components"]
             return expr(x)
-        if n['nodeType'] != 'BinaryOperation':
-            return f'(.arg {arg(n)})'
-        check(n['typeDescriptions']['typeString'] == 'uint256', 'uint256 operation')
-        op = {'*': 'mul', '-': 'sub', '/': 'div'}[n['operator']]
+        if n["nodeType"] != "BinaryOperation":
+            return f"(.arg {arg(n)})"
+        check(n["typeDescriptions"]["typeString"] == "uint256", "uint256 operation")
+        op = {"*": "mul", "-": "sub", "/": "div"}[n["operator"]]
         return f"(.{op} {expr(n['leftExpression'])} {expr(n['rightExpression'])})"
 
     def assignment(stmt, target):
-        kind(stmt, 'ExpressionStatement')
-        n = stmt['expression']
-        kind(n, 'Assignment')
-        lhs = n['leftHandSide']
-        kind(lhs, 'Identifier')
-        check(n['operator'] == '=' and lhs['referencedDeclaration'] == target['id'], 'output assignment')
-        return expr(n['rightHandSide'])
+        kind(stmt, "ExpressionStatement")
+        n = stmt["expression"]
+        kind(n, "Assignment")
+        lhs = n["leftHandSide"]
+        kind(lhs, "Identifier")
+        check(n["operator"] == "=" and lhs["referencedDeclaration"] == target["id"], "output assignment")
+        return expr(n["rightHandSide"])
 
-    kind(fn['body'], 'Block')
-    guard, fee_write, net_write = fn['body']['statements']
-    kind(guard, 'IfStatement')
-    check(not guard.get('falseBody'), 'no else')
-    kind(guard['trueBody'], 'Block')
-    ret, = guard['trueBody']['statements']
-    kind(ret, 'Return')
-    kind(ret['expression'], 'TupleExpression')
-    a, b = ret['expression']['components']
-    fields = [cond(guard['condition']), arg(a), arg(b), assignment(fee_write, fee)]
-    env[fee['id']] = '.fee'
+    kind(fn["body"], "Block")
+    guard, fee_write, net_write = fn["body"]["statements"]
+    kind(guard, "IfStatement")
+    check(not guard.get("falseBody"), "no else")
+    kind(guard["trueBody"], "Block")
+    (ret,) = guard["trueBody"]["statements"]
+    kind(ret, "Return")
+    kind(ret["expression"], "TupleExpression")
+    a, b = ret["expression"]["components"]
+    fields = [cond(guard["condition"]), arg(a), arg(b), assignment(fee_write, fee)]
+    env[fee["id"]] = ".fee"
     fields.append(assignment(net_write, net))
-    return ('import Cyber.Checked\n\n'
-            '-- Generated by formal/tools/fee_ast.py from PaymentAgreementFinalizer.computeFee.\n'
-            'def Cyber.Checked.payment : Cyber.Checked.Program :=\n  ⟨' +
-            ',\n   '.join(fields) + '⟩\n')
+    return (
+        "import Cyber.Checked\n\n"
+        "-- Generated by formal/tools/fee_ast.py from PaymentAgreementFinalizer.computeFee.\n"
+        "def Cyber.Checked.payment : Cyber.Checked.Program :=\n  ⟨" + ",\n   ".join(fields) + "⟩\n"
+    )
 
 
 def render(sources):
-    return extract(sources['src/PaymentAgreementFinalizer.sol']['ast'])
+    return extract(sources["src/PaymentAgreementFinalizer.sol"]["ast"])
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     from catalog import parse_sources
-    print(render(parse_sources()[1]), end='')
+
+    print(render(parse_sources()[1]), end="")
