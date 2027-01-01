@@ -12,9 +12,9 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 if __package__:
-    from . import fee_ast, vault_ast
+    from . import fee_ast, layer_ast, vault_ast
 else:
-    import fee_ast, vault_ast
+    import fee_ast, layer_ast, vault_ast
 
 HERE = Path(__file__).resolve().parents[1]
 ROOT = HERE.parent
@@ -260,7 +260,9 @@ def main():
             'PaymentFee.lean differs from computeFee. Review the AST and regenerate the term.')
     require(vault_ast.TARGET.read_text() == vault_ast.render(sources),
             'VaultMath.lean differs from ProportionalVaultMath. Review the AST and regenerate the terms.')
-    print('Matched the extracted computeFee, balance and reduce programs against the compiler AST.')
+    require(layer_ast.TARGET.read_text() == layer_ast.render(sources),
+            'LayerChecks.lean differs from the extension predicates. Review and regenerate the terms.')
+    print('Matched seven extracted functions against the compiler AST.')
     require(len({p.stem for p in paths}) == len(paths), 'Use unique source stems')
     bodies, fields, groups = declarations(paths, sources)
     refs = defaultdict(list)

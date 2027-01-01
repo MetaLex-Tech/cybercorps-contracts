@@ -374,6 +374,77 @@ def trace : IO Unit := do
 
 end Weighted
 
+namespace Extensions
+open Layers
+
+-- Codes 0,1 are unset, 2,3 explicitly empty and 4,5 a single value.
+-- Odd codes request overwrite. Rotate through different codes for each
+-- list to distinguish the four overwrite flags in the actual decoder.
+def layer (code id : Nat) : Layer Nat :=
+  ⟨if code < 2 then none else if code < 4 then some [] else some [id], code % 2 == 1⟩
+
+def contributorsCode (a b c off : Nat) :=
+  let values := merge (layer ((a+off)%6) 1) (layer ((b+off)%6) 2) (layer ((c+off)%6) 3)
+  values.foldl (fun n i => n * 10 + i) 0
+
+def overrideCode (a b c : Nat) (enabled : Nat → Bool) :=
+  let o := fun v n => if enabled v then some n else none
+  (scalar (o a 1) (o b 2) (o c 3)).getD 0
+
+def layers : IO Unit := do
+  for a in [:6] do
+    for b in [:6] do
+      for c in [:6] do
+        emitRow "layers" ([a,b,c,overrideCode a b c (· ≥ 2),overrideCode a b c (· % 2 == 1)] ++
+          (List.range 4).map (contributorsCode a b c))
+
+def validate : IO Unit := do
+  let top := 2^256 - 1
+  for partlyPaid in [false,true] do
+    for total in [0,1,2,10,10000,top] do
+      for paid in [0,1,2,9,10,10000,top-1,top] do
+        let s : CertificateData := ⟨partlyPaid,paid,total⟩
+        let fits := !partlyPaid || total == 0 || paid * 10000 ≤ top
+        emitRow "cert" [partlyPaid.toNat,paid,total,(validCertificateData s).toNat,
+          fits.toNat, if fits then percentage s else 0]
+  -- Vary each dependent term around an admissible base, including absent
+  -- and complete conversion data and two distinct nonzero dividend tags.
+  for i in [:128] do
+    let term := fun j => (i.testBit j).toNat
+    let convertible := i.testBit 0
+    let s : SeriesTerms :=
+      ⟨3, 1, convertible, term 1, term 2, i.testBit 3,
+       i%3, term 4, term 5, (i/2)%3, term 6, false, 0, 0⟩
+    for t in [s, {s with authorizedShares := 0}, {s with parValue := 0},
+              {s with
+                dividendType := 1, liquidationPreferenceType := 2, participationCap := 1
+                isRedeemable := true, redemptionPrice := 3, redemptionType := 2},
+              {s with dividendType := 1, liquidationPreferenceType := 0, participationCap := 0},
+              {s with redemptionPrice := 1}, {s with redemptionType := 1}] do
+      emitRow "series" [t.authorizedShares,t.parValue,t.isConvertible.toNat,t.conversionPrice,
+        t.targetConversionSeriesIdBytes,t.hasMandatoryConversion.toNat,t.dividendType,t.dividendRate,
+        t.dividendAccrualStartDate,t.liquidationPreferenceType,t.participationCap,t.isRedeemable.toNat,
+        t.redemptionPrice,t.redemptionType,(validSeriesTerms t).toNat]
+  for i in [:64] do
+    let term := fun j => (i.testBit j).toNat
+    let s : SAFOData := ⟨1,1000000,i.testBit 0,term 1,i.testBit 2,
+      if i.testBit 3 then 2 else 0, term 4,0,0,1000000*term 5,0⟩
+    for t in [s,{s with schemaVersion := 2},{s with minProjectReserve := 1000001},
+              {s with unlockingCliffPercentage := 1000001},{s with unlockingPeriod := 1},
+              {s with unlockingCliffPeriod := 1},{s with unlockingIntervalType := 4},
+              {s with unlockStartTimeType := 1}] do
+      emitRow "safo" [t.schemaVersion,t.minProjectReserve,t.outsideDateEnabled.toNat,t.outsideDate,
+        t.hasUnlockParameters.toNat,t.unlockStartTimeType,t.unlockStartTime,t.unlockingPeriod,
+        t.unlockingCliffPeriod,t.unlockingCliffPercentage,t.unlockingIntervalType,(validSAFOData t).toNat]
+  for (n,d) in [(0,1),(1,0),(1,1),(2,1),(1,2),(3,7),(7,3),(top,1),(1,top)] do
+    for units in [1,3,top] do
+      for price in [1,5,top] do
+        let ok := n != 0 && d != 0 && n != d && units*n ≤ top && price*d ≤ top
+        let (newUnits,newPrice) := if ok then splitPair units price n d else (0,0)
+        emitRow "split" [n,d,units,price,ok.toNat,newUnits,newPrice]
+
+end Extensions
+
 def main : IO Unit := do
   payments
   indices
@@ -386,3 +457,5 @@ def main : IO Unit := do
   Tracker.trace
   Fungible.trace
   Weighted.trace
+  Extensions.layers
+  Extensions.validate

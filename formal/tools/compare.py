@@ -11,7 +11,7 @@ from catalog import HERE, ROOT, compiler, require
 # Test name -> exact number of vectors and 32-byte words per vector.
 SHAPES = {'fee': (468, 6), 'balance': (2250, 6), 'reduce': (620, 7), 'role': (891, 6),
           'switch': (104, 11), 'vault': (207, 11), 'trade': (62, 11), 'round': (36, 6),
-          'payment': (1276, 12), 'tracker': (127, 20), 'scrip': (223, 16), 'tally': (116, 9)}
+          'payment': (1276, 12), 'tracker': (127, 20), 'scrip': (223, 16), 'tally': (116, 9), 'layers': (216, 9), 'series': (896, 15), 'cert': (96, 6), 'safo': (512, 12), 'split': (81, 7)}
 
 
 def word(n):
