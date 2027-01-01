@@ -1,5 +1,6 @@
 """Regression tests for the source, proof and replay checks. No network or chain access."""
 
+import re
 import subprocess
 import unittest
 from collections import defaultdict
@@ -35,6 +36,20 @@ def descendants(n):
 
 
 class Catalogue(unittest.TestCase):
+    def test_proposals_stay_separate(self):
+        register = (catalog.ROOT / "specs/protocol-assumptions.md").read_text()
+        guide = (catalog.HERE / "README.md").read_text()
+        proposed = re.findall(r"^### ([A-Z]+-\d+)\n\n\*\*.* · Proposed\*\*$", register, re.MULTILINE)
+        invariants = re.findall(
+            r"^### ([A-Z]+-\d+)\n\n\*\*.* · Invariant · .* · Proposed\*\*$", register, re.MULTILINE
+        )
+        links = re.findall(
+            r"^\| \[([A-Z]+-\d+)\]\(\.\./specs/protocol-assumptions\.md#([a-z]+-\d+)\)", guide, re.MULTILINE
+        )
+        self.assertEqual((len(proposed), len(invariants)), (39, 11), "Review the proposed rules in the guide")
+        self.assertCountEqual(links, [(key, key.lower()) for key in invariants])
+        self.assertFalse(set(proposed).intersection(row[0] for row in catalog.read_rows()))
+
     def test_bad_rows(self):
         row = "| ENT-01 | Step | Rule | Example.name | Module.checked |"
         cases = [

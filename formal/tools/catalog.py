@@ -316,6 +316,7 @@ def check_proofs(theorems):
         file = Path(temp) / "Check.lean"
         file.write_text(proof_script(theorems))
         subprocess.run(["lake", "env", "lean", str(file)], cwd=HERE, check=True)
+    subprocess.run(["lake", "env", "lean", "--run", "Replay.lean"], cwd=HERE, check=True)
     print("Checked", len(theorems), "distinct linked Lean theorems and their axiom dependencies.")
 
 

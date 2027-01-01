@@ -74,6 +74,26 @@ The [payment specification](../specs/payment-agreement-finalizer.md#L156) alread
 
 The three [existing stateful Foundry checks](../test/PaymentAgreementFinalizerInvariant.t.sol#L292) cover pooled balances, registry correspondence, deadlock, fee snapshots and payout bounds. All three passed in the local nonfork suite.
 
+## Which proposed rules remain separate?
+
+The [assumptions register](../specs/protocol-assumptions.md) at this revision contains 39 proposals. Eleven have the label “Invariant”. The table identifies the closest evidence in this catalogue and the question it leaves open. These proposals do not add to the implemented rule count.
+
+| Proposed rule | Related evidence | Separate obligation |
+|---|---|---|
+| [GOV-004](../specs/protocol-assumptions.md#gov-004) | [TRACK-08](catalog/holders.md) and [COUNT-08](catalog/certificates.md) check holder counts. | Who has voting power at the cutoff, including those who do not respond? |
+| [GOV-006](../specs/protocol-assumptions.md#gov-006) | [ACL-02 and CORP-03](catalog/authority.md) check role levels. | Did every required body approve under the prior rules? |
+| [GOV-008](../specs/protocol-assumptions.md#gov-008) | [REG-19–24](catalog/agreements.md) cover agreement deadlines, voids and finality. | When can a holder withdraw consent to a resolution? |
+| [CAP-001](../specs/protocol-assumptions.md#cap-001) | [ISSUE-04 and POOL-14–15](catalog/issuance.md) cover classes and backing. | Is each class or series explicitly capped or uncapped, and does every issuance fit? |
+| [CAP-004](../specs/protocol-assumptions.md#cap-004) | [EXT-05, 14 and 15](catalog/periphery.md) check split calculations on data. | Which event ends the right to abort an approved split? |
+| [AUTH-002](../specs/protocol-assumptions.md#auth-002) | [ACL-04 and CORP-02](catalog/authority.md) identify who can change authority and managers. | Who must approve the removal or amendment of a protected veto? |
+| [ENC-001](../specs/protocol-assumptions.md#enc-001) | [REG-13 and REG-23](catalog/agreements.md) cover signatures and finality. | Did the registered owner, company and secured party agree to the same control terms? |
+| [ENC-002](../specs/protocol-assumptions.md#enc-002) | [CERT-05, 10 and 18–20](catalog/certificates.md) cover reservations. | Can any action outside release or foreclosure reduce encumbered units? |
+| [VEST-001](../specs/protocol-assumptions.md#vest-001) | [REG-19](catalog/agreements.md) checks a deadline. | Which cumulative installment has vested at each time? |
+| [VEST-002](../specs/protocol-assumptions.md#vest-002) | [REG-03 and REG-05](catalog/agreements.md) describe agreement identity. | Do the signed fields determine every executable award term? |
+| [VEST-003](../specs/protocol-assumptions.md#vest-003) | [POOL-14](catalog/issuance.md) conserves units across scrip conversions. | Does each funded award unit belong to exactly one award category? |
+
+The other 28 entries concern prerequisites, eligibility, trust, defaults, operations or scope. Their owners and decision status remain in the register.
+
 ## Models and assumptions
 
 The [source index](sources.md) covers 142 local Solidity files. Every declared public or external function with a body has a file-and-name reference. The 570 write and 474 read declarations count overloads separately. One reference can cover multiple overloads. The index also reports 216 public fields, static links to internal functions and 69 internal helpers outside those links. An index entry locates code. It does not prove every path in that code.
@@ -121,7 +141,7 @@ python3 formal/tools/catalog.py --export "$(mktemp -d)/rules.json"
 unshare --user --map-root-user --net python3 formal/tools/compare.py
 ```
 
-The default catalogue check pins the 213 Solidity compiler inputs, checks the source translations and the generated indexes, builds the Lean library and inspects every linked theorem's transitive axiom dependencies. It allows only `propext`, `Quot.sound` and `Classical.choice`. The coverage-only option skips the Lean build and axiom check. The optional JSON export includes paths and lines for each rule and refuses to replace an existing file.
+The default catalogue check pins the 213 Solidity compiler inputs, checks the source translations and the generated indexes, builds the Lean library and inspects every linked theorem's transitive axiom dependencies. It allows only `propext`, `Quot.sound` and `Classical.choice`. A separate [kernel replay](Replay.lean) imports only Init and Std as its base. It checks the compiled declarations again with Lean's kernel and rejects project axioms. On this revision it rechecked 2,493 declarations. It omits five compiler-generated executable copies of recursive functions and checks their logical definitions. This is a second pass through the same kernel. The coverage-only option skips the build, axiom check and replay. The optional JSON export includes paths and lines for each rule and refuses to replace an existing file.
 
 The [comparison runner](tools/compare.py) packs [Lean-generated cases](Vectors.lean) and runs only the dedicated tests in an isolated temporary project. It uses local test keys, mocks and the checkout's Solidity. The Linux command above also disables network access. No fork, hosted chain or production credentials are needed.
 
@@ -129,7 +149,7 @@ The [comparison runner](tools/compare.py) packs [Lean-generated cases](Vectors.l
 |---|---:|---|
 | [Fees, balance, reduction](Compare.t.sol) | 468 + 2,250 + 620 | Return values and arithmetic refusals, including large shifts and overflow. |
 | [Roles, switches, vault](Compare.t.sol) | 891 + 104 + 207 | Threshold and exact role checks, rotation and stop transitions, deposits, losses, checkpoints and reset. |
-| [Offers and rounds](CompareLifecycle.t.sol) | 62 + 302 + 36 + 18 | Buy and sell reservations, refunds, voids, cancellation, 94 accepted and 208 refused price attempts, unit transfer six-decimal allocations and settlement, rejection or recall before, at and after expiry. |
+| [Offers and rounds](CompareLifecycle.t.sol) | 62 + 302 + 36 + 18 | Buy and sell reservations, refunds, voids, cancellation, 94 accepted and 208 refused price attempts, unit transfers, six-decimal allocations and settlement, rejection or recall before, at and after expiry. |
 | [Payments and pooled balances](ComparePayment.t.sol) | 1,276 + 23 | Eleven actions from each reachable control state in four deadline settings. Five agreements interleave payments, settlement and voids with distinct terms. |
 | [Tracker, scrip, weighted tally](CompareHolders.t.sol) | 127 + 223 + 116 | Generation changes, plan labels, cap and freeze behavior, sampled weights, lapsed deadlines and batch refreshes. |
 | [Share layers, series, certificate, SAFO, split](CompareLayers.t.sol) | 216 + 896 + 96 + 512 + 81 | Precedence, empty overrides, validation, computed payment percentage, encoded terms and split arithmetic. |
